@@ -47,6 +47,9 @@ foreach ($s in Get-ChildItem "$Repo\dot-claude\skills" -Directory | Where-Object
     } else { Noi $dich $s.FullName }
 }
 
+Write-Host "4b. Skill lõi lấy từ kho (danh sách dot-claude\skill-loi.txt, tải từ GitHub theo commit đã ghim)"
+python "$Repo\harness.py" skill dong-bo --loi
+
 Write-Host "5. settings.json"
 $caiDat = "$ClaudeDir\settings.json"
 if (Test-Path $caiDat) {

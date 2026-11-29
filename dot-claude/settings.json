@@ -1,7 +1,17 @@
 {
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+    "BASH_MAX_OUTPUT_LENGTH": "15000",
+    "MAX_MCP_OUTPUT_TOKENS": "10000"
+  },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "includeCoAuthoredBy": false,
   "permissions": {
     "allow": [],
-    "defaultMode": "auto",
     "deny": [
       "Edit(**/.env)",
       "Edit(**/.env.*)",
@@ -23,7 +33,8 @@
       "Bash(rm -r *)",
       "Bash(rm -rf *)",
       "Bash(rm -fr *)"
-    ]
+    ],
+    "defaultMode": "auto"
   },
   "model": "opus",
   "hooks": {
@@ -99,9 +110,9 @@
     ]
   },
   "enabledPlugins": {
-    "superpowers@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": false,
     "caveman@caveman": false,
-    "ponytail@ponytail": true,
+    "ponytail@ponytail": false,
     "claude-mem@thedotmack": false,
     "mattpocock-skills@claude-plugins-official": false
   },
@@ -125,10 +136,11 @@
       }
     }
   },
+  "outputStyle": "Concise",
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "high",
-      "autoCompactWindow": 400000
+      "autoCompactWindow": 200000
     },
     "claude-fable-5-2": {
       "effortLevel": "xhigh"
@@ -168,17 +180,5 @@
       "**Trusted repo**: every git repo under D:\\codevstdio\\repo\\ and its remote under github.com/BaThanhHuynh/, plus the harness at C:\\Users\\dell\\.claude\\harness",
       "**Org-specific CLIs**: None configured"
     ]
-  },
-  "attribution": {
-    "commit": "",
-    "pr": "",
-    "sessionUrl": false
-  },
-  "includeCoAuthoredBy": false,
-  "outputStyle": "Concise",
-  "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
-    "BASH_MAX_OUTPUT_LENGTH": "15000",
-    "MAX_MCP_OUTPUT_TOKENS": "10000"
   }
 }

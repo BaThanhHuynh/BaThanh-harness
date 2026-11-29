@@ -29,6 +29,15 @@ Lệnh: `H=~/.claude/harness/harness.py` — mọi lệnh chạy ở thư mục 
 5. **Bật cho dự án:** `python $H skill bat <tên>` → có hiệu lực từ phiên sau. Báo người dùng một dòng.
    Không bao giờ đặt skill tải về vào `~/.claude/skills` (tầng lõi).
 
+## Plugin (gói skill + hook + agent + MCP)
+
+Claude Code đã có sẵn mô hình kho cho plugin: cài mà tắt = 0 token; bật riêng dự án bằng
+`claude plugin enable <p>@<chợ> --scope project` (ghi `<repo>/.claude/settings.json`, commit được).
+- Tìm: `claude plugin marketplace list` → chợ đã thêm; mới thì `gh search code --filename marketplace.json "<từ khoá>"`.
+- Trước khi bật: `claude plugin details <p>` xem chi phí token. Plugin có hook `SessionStart` chèn ngữ cảnh mỗi phiên
+  (đắt nhất) → chỉ cần skill của nó thì `skill tai <cache plugin>/skills/<tên> --url=<github ghim>` vào kho thay vì bật.
+- Cài plugin mới (`claude plugin install`) = tải về → hỏi người dùng một dòng như bước 3; cài xong để tắt ở cấp user.
+
 ## Bảo trì
 
 - Sang máy mới / clone dự án: `python $H skill dong-bo` tải lại đúng commit đã ghim trong `skill-dung.txt`.

@@ -59,12 +59,15 @@ HUONG_DAN_NEN = ("Tóm tắt đủ 8 mục, mục trống ghi «(không)»: Yêu
                  "bản tóm tắt cũ thì gộp, bỏ điều đã cũ.")  # PreCompact in ra -> Claude Code dùng làm hướng dẫn tóm tắt
 TEP_HUONG_DAN = {"claude.md", "agents.md"}  # sửa tệp hướng dẫn không kéo cổng xác minh / bàn giao / báo cáo
 MAU_BAN_GIAO = re.compile(r"docs/knowledge/(trang_thai\.md$|nhat_ky/)")  # đường dẫn con trong repo, đã chuẩn hoá
+MAU_TEP_DONG = re.compile(r"[\w./\\-]+\.\w+:\d+")  # «src/a.py:42» — con trỏ cho phiên sau đọc đúng chỗ
 MAU_MUC_TIEP = re.compile(r"^(#+)[^\n]*\b(tiếp theo|next)\b[^\n]*$", re.I | re.M)
 TRAN_BYTE_LUAT = 5 * 1024  # byte luôn nạp: CLAUDE.md + `@` + rule không `paths:`. Trước 29/11: 12.347 byte. Nâng phải ghi lý do
 NGUONG_SO_TEP = 12         # ghi sang tệp thứ 13 khác nhau -> soát lại phạm vi §5
 CONG_CU_GHI = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 CONG_CU_LENH = ("Bash", "PowerShell")
-PLUGIN_BAT_BUOC = ("superpowers@claude-plugins-official", "ponytail@ponytail")  # người dùng chốt 15/11/2026
+# 15/11 chốt bắt buộc superpowers + ponytail; 30/11 người dùng đổi: hai plugin tắt, skill hay dùng sang kho + tầng lõi
+# (dot-claude/skill-loi.txt) — bỏ ~10 KB SessionStart của plugin ở mỗi phiên và sau mỗi lần nén.
+PLUGIN_BAT_BUOC = ()
 NGUONG_DOC_LON = 60_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đưa vào ngữ cảnh; 29/11: main.log 194 KB lọt mốc 200 KB cũ
 NGUONG_NOTEBOOK = 20_000  # byte. Read .ipynb trả cả tệp, bỏ qua offset/limit (29/11: limit=1 vẫn trả 42K ký tự)
 NGUONG_GIAO_VIEC = 10  # lượt đọc/tìm liền ở phiên chính -> gợi ý giao quet-ma (29/11: MedicalGraph 166 Bash, 1 subagent)
@@ -808,6 +811,9 @@ def bo_nho_repo(goc):
         than, co_muc = muc_tiep_theo(tt.read_text(encoding="utf-8", errors="replace"))
         dong.append("- trang_thai.md, " + ("mục «Tiếp theo»:" if co_muc else "không có mục «Tiếp theo» — 1,5 KB đầu:"))
         dong += ["  " + d.strip()[:160] for d in than.splitlines() if d.strip()][:8]
+        if co_muc and not MAU_TEP_DONG.search(than):
+            canh_bao.append("mục «Tiếp theo» không có `tệp:dòng` — phiên mới phải dò lại mã; khi bàn giao ghi chỗ cần "
+                            "mở và lệnh kiểm (skill ban-giao-phien)")
         kb = tt.stat().st_size
         if kb > NGUONG_TRANG_THAI:
             canh_bao.append(f"trang_thai.md {kb // 1000} KB > {NGUONG_TRANG_THAI // 1000} KB — đọc trọn tốn nhiều token, "
@@ -1527,6 +1533,8 @@ def tu_kiem_bat_buoc():
             git("add", ".")
             r = quet_c()
             assert r.returncode == 2 and b"lo.txt" in r.stderr and bi_mat.encode() not in r.stderr, (bi_mat, r)
+        assert MAU_TEP_DONG.search("- Sửa VAT ở src/thue.py:88 · kiểm: pytest") and not MAU_TEP_DONG.search("- viec A")
+        assert "tệp:dòng" in bn, "«Tiếp theo» thiếu tệp:dòng mà không nhắc"  # bn đã là chuỗi (dòng gán ngay trên)
         # Kho skill: 1.000 skill trong kho không làm phình danh sách; bật/tắt chỉ đụng liên kết + skill-dung.txt.
         cu_kho, cu_qs = KHO_SKILL, QUAN_SAT
         globals()["KHO_SKILL"], globals()["QUAN_SAT"] = tam / "kho", tam / "qs"
@@ -1645,20 +1653,25 @@ def tach_url(url):
     return f"https://github.com/{phan[0]}/{phan[1].removesuffix('.git')}", ref, "/".join(con)
 
 
-def tai_skill(url, ten=None, ghi_de=False):
-    """Tải đúng một thư mục skill (sparse, depth 1) về kho, ghim commit. In danh sách tệp + dòng cần soát."""
+def tai_skill(url, ten=None, ghi_de=False, url_ghi=None):
+    """Tải đúng một thư mục skill (sparse, depth 1) về kho, ghim commit. In danh sách tệp + dòng cần soát.
+    `url` là thư mục trên máy (vd. cache plugin) -> chép, khỏi tải; `url_ghi` = nguồn GitHub để `dong-bo` ở máy khác."""
     import shutil, tempfile
-    repo, ref, duong = tach_url(url)
     tam = Path(tempfile.mkdtemp(prefix="tai_skill_"))
     try:
-        _git("init", "-q", cwd=tam)
-        _git("remote", "add", "origin", repo, cwd=tam)
-        if duong:
-            _git("sparse-checkout", "set", duong, cwd=tam)
-        _git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref, cwd=tam)
-        _git("checkout", "-q", "FETCH_HEAD", cwd=tam)
-        commit = _git("rev-parse", "HEAD", cwd=tam)
-        nguon = tam / duong
+        if Path(url).is_dir():
+            nguon, url_ghim = Path(url), url_ghi or f"local:{Path(url).as_posix()}"
+        else:
+            repo, ref, duong = tach_url(url)
+            _git("init", "-q", cwd=tam)
+            _git("remote", "add", "origin", repo, cwd=tam)
+            if duong:
+                _git("sparse-checkout", "set", duong, cwd=tam)
+            _git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref, cwd=tam)
+            _git("checkout", "-q", "FETCH_HEAD", cwd=tam)
+            commit = _git("rev-parse", "HEAD", cwd=tam)
+            nguon = tam / duong
+            url_ghim = f"{repo}/tree/{commit}" + (f"/{duong}" if duong else "")
         fm = doc_frontmatter(nguon / "SKILL.md")
         if not fm.get("description"):
             raise SystemExit(f"không có SKILL.md (kèm description) ở {url}")
@@ -1671,7 +1684,6 @@ def tai_skill(url, ten=None, ghi_de=False):
         shutil.copytree(nguon, dich, ignore=shutil.ignore_patterns(".git"))
     finally:
         _xoa_cay(tam)
-    url_ghim = f"{repo}/tree/{commit}" + (f"/{duong}" if duong else "")
     (dich / ".nguon.json").write_text(json.dumps({"url": url_ghim, "ngay": bay_gio()}, ensure_ascii=False), encoding="utf-8")
     chi_muc_skill()
     print(f"đã tải «{ten}» -> {dich}\nnguồn ghim: {url_ghim}\nTệp (soát hết trước khi bật):")
@@ -1686,23 +1698,31 @@ def tai_skill(url, ten=None, ghi_de=False):
     return ten
 
 
+def _vi_tri(goc):
+    """goc=None -> tầng lõi: liên kết trong ~/.claude/skills, danh sách trong repo harness (mang sang máy khác)."""
+    if goc is None:
+        return CLAUDE_DIR / "skills", GOC / "dot-claude" / "skill-loi.txt"
+    return goc / ".claude" / "skills", goc / TEP_SKILL_DUNG
+
+
 def _dong_skill_dung(goc):
-    p = goc / TEP_SKILL_DUNG
+    p = _vi_tri(goc)[1]
     return [d for d in p.read_text(encoding="utf-8").splitlines() if d.strip()] if p.exists() else []
 
 
 def _ghi_skill_dung(goc, dong):
-    p = goc / TEP_SKILL_DUNG
+    p = _vi_tri(goc)[1]
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("".join(d + "\n" for d in sorted(set(dong))), encoding="utf-8")
 
 
 def bat_skill(ten, goc):
-    """Nối <goc>/.claude/skills/<ten> -> kho (junction), ghi skill-dung.txt, giấu khỏi git bằng .git/info/exclude."""
+    """Nối <goc>/.claude/skills/<ten> -> kho (junction), ghi skill-dung.txt, giấu khỏi git bằng .git/info/exclude.
+    goc=None -> tầng lõi (skill dùng ở mọi dự án)."""
     nguon = KHO_SKILL / ten
     if not (nguon / "SKILL.md").is_file():
         raise SystemExit(f"kho chưa có «{ten}» — `skill tim` / `skill tai <url>` trước")
-    lien = goc / ".claude" / "skills" / ten
+    lien = _vi_tri(goc)[0] / ten
     if not lien.exists():
         lien.parent.mkdir(parents=True, exist_ok=True)
         if os.name == "nt":
@@ -1712,14 +1732,14 @@ def bat_skill(ten, goc):
             lien.symlink_to(nguon, target_is_directory=True)
     url = (doc_json(nguon / ".nguon.json", {}) or {}).get("url", "")
     _ghi_skill_dung(goc, [d for d in _dong_skill_dung(goc) if d.split("\t")[0] != ten] + [f"{ten}\t{url}"])
-    ex = goc / ".git" / "info" / "exclude"
-    if ex.parent.is_dir() and f"/.claude/skills/{ten}" not in (ex.read_text(encoding="utf-8") if ex.exists() else ""):
+    ex = goc / ".git" / "info" / "exclude" if goc else None
+    if ex and ex.parent.is_dir() and f"/.claude/skills/{ten}" not in (ex.read_text(encoding="utf-8") if ex.exists() else ""):
         with ex.open("a", encoding="utf-8") as f:
             f.write(f"\n/.claude/skills/{ten}\n")
 
 
 def tat_skill(ten, goc):
-    lien = goc / ".claude" / "skills" / ten
+    lien = _vi_tri(goc)[0] / ten
     if lien.is_junction() or lien.is_symlink():
         os.rmdir(lien) if lien.is_junction() else lien.unlink()  # chỉ gỡ liên kết, bản trong kho còn nguyên
     elif lien.exists():
@@ -1805,31 +1825,36 @@ def nhac_duyet_quan_sat():
 
 
 def skill():
-    """Chạy tay: harness.py skill tim <từ khoá…> | tai <url> [--ten=x] [--ghi-de] | bat <tên…> | tat <tên…>
-    | dong-bo | chi-muc | ngan-sach. Dự án = git toplevel của cwd."""
+    """Chạy tay: harness.py skill tim <từ khoá…> | tai <url|thư mục> [--ten=x] [--ghi-de] [--url=<github ghim>]
+    | bat <tên…> | tat <tên…> | dong-bo | chi-muc | ngan-sach. Dự án = git toplevel của cwd;
+    --loi -> tầng lõi (~/.claude/skills, danh sách dot-claude/skill-loi.txt trong repo harness)."""
     ts = sys.argv[2:]
     lenh, tham = (ts[0] if ts else ""), [a for a in ts[1:] if not a.startswith("--")]
     co = {a.split("=")[0]: a.partition("=")[2] for a in ts[1:] if a.startswith("--")}
-    goc = goc_du_an()
+    goc = None if "--loi" in co else goc_du_an()
+    if lenh in ("tim", "ngan-sach") and goc is None:
+        goc = goc_du_an()
     if lenh == "tim" and tham:
         kq = tim_skill(tham)
         dung = {d.split("\t")[0] for d in _dong_skill_dung(goc)}
         print("\n".join(("* " if d.split("\t")[0] in dung else "  ") + " — ".join(d.split("\t")[:2]) for d in kq)
               or "(kho không có — tìm trực tuyến theo skill find-skills)")
     elif lenh == "tai" and tham:
-        tai_skill(tham[0], co.get("--ten") or None, "--ghi-de" in co)
+        tai_skill(tham[0], co.get("--ten") or None, "--ghi-de" in co, co.get("--url") or None)
     elif lenh in ("bat", "tat") and tham:
         for t in tham:
             (bat_skill if lenh == "bat" else tat_skill)(t, goc)
-        print(f"{lenh} xong ở {goc}: {', '.join(tham)} — có hiệu lực từ phiên sau (hoặc /reload nếu bản Claude Code có).")
+        print(f"{lenh} xong ở {_vi_tri(goc)[0]}: {', '.join(tham)} — danh sách skill thường tự nạp lại; chắc chắn từ phiên sau.")
     elif lenh == "dong-bo":
         for d in _dong_skill_dung(goc):
             ten, _, url = d.partition("\t")
             if not (KHO_SKILL / ten / "SKILL.md").is_file() or \
                     (doc_json(KHO_SKILL / ten / ".nguon.json", {}) or {}).get("url") != url:
+                if url.startswith("local:"):
+                    raise SystemExit(f"«{ten}» ghi nguồn {url} — chỉ có ở máy gốc; ghi lại bằng `skill tai … --url=<github>`")
                 tai_skill(url, ten, ghi_de=True)
             bat_skill(ten, goc)
-        print(f"đồng bộ xong {len(_dong_skill_dung(goc))} skill ở {goc}")
+        print(f"đồng bộ xong {len(_dong_skill_dung(goc))} skill ở {_vi_tri(goc)[0]}")
     elif lenh == "chi-muc":
         print(f"{len(chi_muc_skill())} skill trong kho -> {KHO_SKILL / 'CHI_MUC.tsv'}")
     elif lenh == "ngan-sach":

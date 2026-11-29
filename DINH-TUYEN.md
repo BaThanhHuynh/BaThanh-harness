@@ -17,7 +17,7 @@ Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và c
 | MCP `claude-in-chrome` | 123 lượt | Chrome thật, có phiên đăng nhập của người dùng; chỉ nạp tên công cụ |
 | Connector Google Drive | 40 lượt | Tìm / tải tài liệu; chỉ nạp tên công cụ |
 | `superpowers` | Khi khớp (§5) | Skill quy trình: TDD, gỡ lỗi, kế hoạch cho việc mới, kiểm trước khi báo xong |
-| `ponytail` | Tự nạp | Chế độ `full` tự nạp mỗi phiên / subagent; `ponytail:ponytail-review` khi rà diff |
+| `ponytail` | Skill lõi (30/11: plugin tắt, hết tự nạp 6,8 KB mỗi phiên) | Nguyên tắc đã ở CLAUDE.md §1–4; gọi `ponytail` khi cần chế độ đầy đủ; `ponytail-review` khi rà diff |
 | `anthropic-skills` (tài khoản) | 2 lần | `docx` / `xlsx` / `pdf` / `pptx` — bài báo `.docx`, phiếu gán nhãn `.xlsx` |
 | Skill có sẵn của app | — | `code-review`, `run`, `dataviz`, `security-review`, `simplify` |
 
@@ -36,16 +36,16 @@ Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và c
 
 | Trạng thái / loại việc | Gọi | Dự phòng |
 | --- | --- | --- |
-| PLAN — yêu cầu mơ hồ, tính năng mới | `superpowers:brainstorming` | — |
-| PLAN — việc nhiều bước, yêu cầu đã rõ | `superpowers:writing-plans` | — |
-| IMPLEMENT — thực thi kế hoạch đã viết | `superpowers:executing-plans` / `superpowers:subagent-driven-development` | `Agent` `tho-code` |
-| IMPLEMENT — mọi thay đổi hành vi | `superpowers:test-driven-development` (test = kiểm nhỏ nhất, ponytail) | — |
-| VERIFY / FAIL — lỗi, test hỏng, hành vi lạ — **trước khi sửa** | `superpowers:systematic-debugging` | — |
-| VERIFY — trước khi báo xong | `superpowers:verification-before-completion` | — |
-| REVIEW_DIFF — tìm lỗi | `code-review` *(built-in)* | `superpowers:requesting-code-review` |
-| REVIEW_DIFF — làm thừa / quá phức tạp | `ponytail:ponytail-review` | `simplify` *(built-in — tự SỬA, chỉ khi phạm vi cho phép)* |
+| PLAN — yêu cầu mơ hồ, tính năng mới | `brainstorming` | — |
+| PLAN — việc nhiều bước, yêu cầu đã rõ | `writing-plans` | — |
+| IMPLEMENT — thực thi kế hoạch đã viết | `executing-plans` / `subagent-driven-development` | `Agent` `tho-code` |
+| IMPLEMENT — mọi thay đổi hành vi | `test-driven-development` (test = kiểm nhỏ nhất, ponytail) | — |
+| VERIFY / FAIL — lỗi, test hỏng, hành vi lạ — **trước khi sửa** | `systematic-debugging` | — |
+| VERIFY — trước khi báo xong | `verification-before-completion` | — |
+| REVIEW_DIFF — tìm lỗi | `code-review` *(built-in)* | `requesting-code-review` |
+| REVIEW_DIFF — làm thừa / quá phức tạp | `ponytail-review` | `simplify` *(built-in — tự SỬA, chỉ khi phạm vi cho phép)* |
 | REVIEW_DIFF — bảo mật | `security-review` *(built-in)* | — |
-| Nhận góp ý (phiếu của thầy, review) | `superpowers:receiving-code-review` | — |
+| Nhận góp ý (phiếu của thầy, review) | `receiving-code-review` | — |
 | DONE | ⚠️ CredX: **không commit / push** (AGENTS §5) | — |
 | Tạo / sửa `.docx` `.xlsx` `.pdf` `.pptx` | `anthropic-skills:docx` / `xlsx` / `pdf` / `pptx` | python-docx trong venv của repo |
 | Biểu đồ cho bài | `dataviz` | matplotlib trong venv |
@@ -53,7 +53,7 @@ Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và c
 | Web cần phiên đăng nhập của người dùng | `mcp__claude-in-chrome__*` (nạp bộ lõi bằng **một** lượt `ToolSearch`) | Trình duyệt tích hợp |
 | Web không cần đăng nhập | Trình duyệt tích hợp (`mcp__Claude_Browser__*`) | Chrome headless `--screenshot` khi cần ảnh ra tệp |
 | Tài liệu trên Google Drive | Connector Google Drive | — |
-| §13: quy trình lặp lại thành skill | `superpowers:writing-skills` | `anthropic-skills:skill-creator` |
+| §13: quy trình lặp lại thành skill | `writing-skills` *(trong kho: `Read ~/.claude/kho-skill/writing-skills/SKILL.md`)* | `anthropic-skills:skill-creator` |
 | Xem token / lượt gọi | Phiên đang chạy: `harness.py do-ton` · các phiên gần đây: `harness.py bao-cao` | `claude plugin details <plugin>` (chi phí dự kiến của một plugin) |
 
 ## Đã TẮT / GỠ — đừng gọi

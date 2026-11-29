@@ -163,6 +163,15 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
   `~/.claude/skill-observations/` (ở máy — repo public). Hook `ket-phien` ghi mỗi loại dây ngắt thành một observation
   `NNNN-may-<loại>.md`, lặp thì nối dòng; `ghi-bai-hoc` ghi observation khi lỗi nằm ở skill. `bat-dau` nhắc
   `/task-observer` khi có quan sát mở và lần duyệt cuối ≥ 7 ngày; duyệt xong sửa skill trong repo rồi commit.
+- **Plugin superpowers + ponytail tắt (30/11, đảo quyết định 15/11):** bỏ ~10 KB SessionStart (≈2,5K token) ở mỗi phiên
+  và sau mỗi lần nén. 21 skill của hai plugin chép từ cache vào kho; 12 skill dùng thật (đếm lệnh gọi Skill trong
+  transcript: verification-before-completion 259, test-driven-development 55, executing-plans 36, ponytail-review 35,
+  writing-plans 33, brainstorming 21…) bật tầng lõi bằng `skill bat --loi`, danh sách ở `dot-claude/skill-loi.txt`;
+  máy mới `cai-dat.ps1` chạy `skill dong-bo --loi`. Tên skill giờ không còn tiền tố `superpowers:` / `ponytail:`.
+  Mất: agent `superpowers:code-reviewer` (dùng `tham-dinh`), cập nhật tự động (cập nhật = `skill tai … --ghi-de`).
+  Nguồn ponytail ghim `HEAD` (không có commit trong cache) — `dong-bo` ở máy khác lấy bản mới nhất.
+- **autoCompactWindow Opus 400K → 200K (30/11):** chi phí mỗi lượt ∝ ngữ cảnh; cổng 170K + `ban-giao-phien` sang phiên
+  mới rẻ hơn kéo phiên tới 400K. `bat-dau` cảnh báo khi «Tiếp theo» của `trang_thai.md` thiếu `tệp:dòng`.
 - `D:\codevstdio\CLAUDE.md` vẫn là **bản chép**: thử `@~/.claude/harness/codevstdio/CLAUDE.md` ngày 30/11 thì `claude -p`
   ở repo ITS không nạp (import ngoài dự án cần mỗi dự án duyệt; 10/13 dự án chưa duyệt).
 
