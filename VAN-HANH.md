@@ -115,6 +115,34 @@ Nay: skill gọi khi khớp việc (cổng `superpowers` gỡ ở 2129725); `CLA
 §13 thành skill `ghi-bai-hoc`; 15 rule cũ ở `docs/luu-tru/rules-2026-11-29/`. Giữ nguyên: cấm cứng §9, bí mật §10,
 cổng 170K.
 
+### Sàn ngữ cảnh sau Task 7 (29/11/2026, CredX, Claude Code 2.1.323)
+
+**Tắt plugin theo dự án được.** `<repo>/.claude/settings.json` → `{"enabledPlugins": {"<plugin>@synced": false}}` ghi
+đè cấp người dùng; kiểm bằng `claude plugin list` (dòng `✘ disabled`). Đã tắt `cowork-plugin-management`, `engineering`,
+`data`, `legal`, `productivity`, `finance` ở CredX, DART-ICD-10 (commit `c29ed48`), MedicalGraph. Đo `claude -p`: plugin
+12 → 6, skill 110 → 75, MCP 26 → 2; đầu vào lượt đầu 54,4K → 53,1K (MCP vốn hoãn nạp nên chỉ bớt ~1,3K). Không tắt
+được bằng khoá này: `cc-plugin-*` (4 plugin của tổ chức) và skill «claude.ai sync».
+
+**`/context` trong `-p`:** `MSYS_NO_PATHCONV=1 claude -p "/context"` (Git Bash đổi `/context` thành đường dẫn nếu thiếu
+biến). Kết quả ở CredX, phiên mới: tổng 37K — system prompt 2,8K · công cụ hệ thống 11,8K · MCP 1,6K (Claude Docs +
+Google Drive; 12,1K MCP và 20,6K công cụ khác hoãn nạp, không tính) · agent 0,4K · tệp nhớ 6,7K (CLAUDE.md lõi 2,4K,
+`AGENTS.md` CredX 4,1K) · skill 9,6K · tin nhắn 4K.
+
+**Skill 9,6K theo nguồn:** claude.ai sync 4,6K (`docx`, `pptx`, `xlsx`, `docs`, `learn`, `google-workspace`…) ·
+có sẵn 2,6K (`dataviz` 0,5K, `code-review`, `claude-api`…) · superpowers 1,0K · ponytail 0,9K · user + dự án 0,6K.
+Bớt thêm phải tắt trong claude.ai → Cài đặt → Skills (áp mọi repo; CredX cần `docx`, `pdf`) — **người dùng tự quyết**.
+
+**SessionStart của plugin** (nằm trong «tin nhắn 4K»): superpowers chèn `using-superpowers` 3,2 KB, ponytail chèn
+6,8 KB — cộng ~10 KB ≈ 2,5K token mỗi phiên, lặp lại sau mỗi lần nén. Hai lựa chọn, chưa làm:
+(a) **giữ** — tốn ~2,5K token/phiên, có cập nhật plugin; (b) **tắt hai plugin**, chép đúng skill đang dùng
+(`executing-plans`, `subagent-driven-development`, `systematic-debugging`, `ponytail`…) vào `~/.claude/skills/` —
+bớt ~2,5K + 1,9K mô tả skill, mất cập nhật và script đi kèm phải chép theo.
+
+**Effort:** khoá `effortLevel` (low/medium/high/xhigh) trong settings, theo model ở `modelSettings.<model>.effortLevel`;
+biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5` = `high`. Đề xuất `medium` cho phiên chính, bật
+`high`/`xhigh` tay khi lập kế hoạch hay gỡ lỗi khó — **chờ người dùng duyệt** trước khi sửa `~/.claude/settings.json`;
+đo bằng `ty_le_ra` ở Task 8 (06/12).
+
 ## MCP server dùng chung
 
 - 11/10/2026: `~/.claude.json` → `mcpServers` **rỗng** — `playwright` (cài 13/09) không còn. Duyệt web dùng trình
