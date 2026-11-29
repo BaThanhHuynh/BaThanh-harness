@@ -28,13 +28,14 @@ CHƯA KIỂM CHỨNG  <việc + lý do>
 THẤT BẠI         <việc + log nguyên văn>
 ĐÃ BỎ QUA        <việc + lý do>
 GIẢ ĐỊNH         <giả định khi tự quyết>
-CÔNG CỤ ĐÃ DÙNG  <skill / MCP / subagent + để làm gì>
+CÔNG CỤ ĐÃ DÙNG  <skill / MCP / subagent đã gọi thật + để làm gì>
 ```
 
 **§9 Quyền.** READ: được · WRITE: chỉ trong phạm vi kế hoạch · EXECUTE: chỉ để kiểm chứng · DESTRUCTIVE (xoá tệp, đổi
 lịch sử git, gửi thư, đăng ra ngoài, đổi cấu hình hệ thống): lệnh đích danh cho **từng lần**.
 **Cấm cứng** trừ khi người dùng ra lệnh cho đúng lần đó: `git reset --hard` · `git checkout -- <file>` ·
-`git clean -fd` · `git push --force` / `-f` · rebase / amend commit đã push · `rm -rf` · xoá tệp không do mình tạo ·
+`git clean -fd` · `git push --force` / `-f` · rebase / amend commit đã push · `rm -rf` · xoá tệp không do mình tạo
+hay là bản duy nhất ·
 `pip install` ngoài venv · đổi Python / Node toàn cục · sửa `.env`, credentials, khoá riêng, chứng chỉ. Được phép một
 lần không có nghĩa là được phép lần sau hay ở ngữ cảnh khác.
 

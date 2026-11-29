@@ -104,7 +104,9 @@ CONG_TAT_DUOC = ("doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-
 MAU_PIP = re.compile(r"\bpip3?(\.exe)?\s+install\b|-m\s+pip\s+install\b", _I)
 MAU_CO_VENV = re.compile(r"venv|conda|virtualenv|\buv\s+pip\b", _I)
 # §11: vòng `sleep N` chờ tệp output của tác vụ nền — mỗi vòng là một lượt gọi gửi lại cả ngữ cảnh (29/11: lệnh nền tự báo khi xong).
-MAU_CHO_NGU = re.compile(r"(?:^|[;&|(\n]|\bdo|\bthen)\s*(?:sleep|start-sleep)\s+(?:-\w+\s+)?\d", _I)
+MAU_CHO_NGU = re.compile(r"(?:^|[;&|({\n]|\bdo|\bthen)\s*(?:sleep|start-sleep)\s+(?:-\w+\s+)?\d", _I)
+MAU_CHI_DOC = re.compile(r"\s*(?:cd|ls|dir|cat|head|tail|grep|rg|pwd|echo|wc|find|git\s+(?:status|log|diff|show|branch)"
+                         r"|get-childitem|get-content|select-string)\b", _I)
 MAU_TASK_OUTPUT = re.compile(r"tasks[\\/][^\s'\"]*\.output", _I)
 TRAN_DONG_DAU_PHIEN = 40  # dòng. Ngữ cảnh đầu phiên (SessionStart) tính vào mọi lượt gọi sau đó (đo 29/11 trong kế hoạch quota)
 MAU_BI_MAT = (
@@ -208,15 +210,20 @@ def la_tep_du_an(p):
     return s.startswith(chuan_hoa(str(HOP_DONG)) + os.sep) or any((d / ".git").exists() for d in p.parents)
 
 
+def chi_doc(lenh):
+    """Mọi đoạn của lệnh chỉ xem (git status, ls, cat…) -> không tính là đã kiểm."""
+    return all(MAU_CHI_DOC.match(d) for d in re.split(r"&&|\|\||[;|\n]", lenh) if d.strip())
+
+
 def thieu_xac_minh(goi):
-    """Số tệp dự án chưa được xác minh (0 = đủ): một lệnh Bash/PowerShell chạy thành công SAU lần ghi cuối.
+    """Số tệp dự án chưa được xác minh (0 = đủ): một lệnh Bash/PowerShell (không chỉ xem) chạy thành công SAU lần ghi cuối.
     Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói)."""
     tep, lenh = set(), False
     for b in goi:
         if b.get("tep") and la_tep_du_an(b["tep"]):
             tep.add(chuan_hoa(b["tep"]))
             lenh = False
-        elif b.get("cong_cu") in CONG_CU_LENH and b.get("ok"):
+        elif b.get("cong_cu") in CONG_CU_LENH and b.get("ok") and not chi_doc(b.get("tom_tat", "")):
             lenh = True
         if lenh:
             tep.clear()
@@ -1259,7 +1266,7 @@ def tu_kiem_bat_buoc():
         loi = hd.read_text(encoding="utf-8")
         for s in ("git reset --hard", "git checkout -- <file>", "git clean -fd", "git push --force", "rm -rf",
                   "pip install", ".env", "ĐÃ KIỂM CHỨNG", "CHƯA KIỂM CHỨNG", "THẤT BẠI", "ĐÃ BỎ QUA", "GIẢ ĐỊNH",
-                  "CÔNG CỤ ĐÃ DÙNG"):
+                  "CÔNG CỤ ĐÃ DÙNG", "đã gọi thật", "bản duy nhất", "khoá API", "170K"):
             assert s in loi, f"CLAUDE.md lõi mất «{s}»"
         thieu = set(re.findall(r"§(\d+)", Path(__file__).read_text(encoding="utf-8"))) - set(re.findall(r"§(\d+)", loi))
         assert not thieu, f"harness.py còn trích § không có trong CLAUDE.md lõi: {sorted(thieu)}"
@@ -1309,6 +1316,7 @@ def tu_kiem_bat_buoc():
         assert thieu_xac_minh([g(du_an), {**kt, "ok": False}]) == 1, "lệnh kiểm hỏng mà tính là đã kiểm"
         assert thieu_xac_minh([kt, g(du_an)]) == 1, "lệnh kiểm TRƯỚC lần ghi cuối mà tính là đã kiểm"
         assert thieu_xac_minh([g(du_an), kt]) == 0, "đã chạy lệnh kiểm sau lần ghi cuối mà vẫn giữ"
+        assert thieu_xac_minh([g(du_an), {**kt, "tom_tat": "git status --short"}]) == 1, "lệnh chỉ đọc tính là đã kiểm"
         # Mẫu lỗi sandbox: lấy từ lỗi thật trong transcript (26/11) + mã lỗi của các backend sandbox.
         for s in ["/usr/bin/bash: line 1: /probe.py: Permission denied", "Remove-Item : Access is denied",
                   "ls: cannot open 'x': Operation not permitted", "Error: EPERM: operation not permitted, open 'x'",
@@ -1357,6 +1365,9 @@ def tu_kiem_bat_buoc():
         assert deny("sleep 30; cat tasks/b1.output") and deny(r"Start-Sleep -Seconds 5; Get-Content tasks\b1.output")
         assert not deny("grep -c sleep tasks/b1.output"), "đọc output có chữ sleep bị chặn nhầm"
         assert not deny("sleep 2"), "sleep không chờ tasks bị chặn (Claude Code tự lo)"
+        assert deny("while (!(Test-Path C:/t/tasks/b1.output)) { Start-Sleep 5 }"), "vòng Start-Sleep PowerShell lọt"
+        assert '"deny"' not in chay("canh-cong", _env={"HARNESS_TAT": "cho-ngu"}, **lenh("sleep 30; cat tasks/b1.output")), \
+            "HARNESS_TAT không tắt được cổng quy trình"
         r = cat_dong([f"d{i}" for i in range(50)] + ["- ⚠️ lech"])
         assert len(r) == 40 and r[0] == "- ⚠️ lech", r[:2]
         assert cat_dong(["a\nb"]) == ["a", "b"]
