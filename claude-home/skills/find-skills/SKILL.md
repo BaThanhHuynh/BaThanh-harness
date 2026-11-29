@@ -44,7 +44,7 @@ Claude Code đã có sẵn mô hình kho cho plugin: cài mà tắt = 0 token; b
 - Sang máy mới / clone dự án: `python $H skill dong-bo` tải lại đúng commit đã ghim trong `skill-dung.txt`.
 - Dự án bật nhiều quá: `python $H skill ngan-sach`; vượt thì `skill tat <tên>` skill ít dùng.
 - Skill tải về chạy chưa tốt → ghi observation (skill `ghi-bai-hoc`); duyệt tuần bằng `/task-observer` sửa bản trong
-  kho, hoặc chép vào `BaThanh-harness/dot-claude/skills/` khi đáng giữ lâu dài.
+  kho, hoặc chép vào `BaThanh-harness/claude-home/skills/` khi đáng giữ lâu dài.
 
 ## Không làm
 

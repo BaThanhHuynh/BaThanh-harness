@@ -125,7 +125,8 @@
     "caveman@caveman": false,
     "ponytail@ponytail": false,
     "claude-mem@thedotmack": false,
-    "mattpocock-skills@claude-plugins-official": false
+    "mattpocock-skills@claude-plugins-official": false,
+    "pyright-lsp@claude-plugins-official": false
   },
   "extraKnownMarketplaces": {
     "ponytail": {

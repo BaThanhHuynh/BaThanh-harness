@@ -53,6 +53,6 @@ diff; review độc lập → `tham-dinh`; dặn subagent trả bằng chứng (
 
 **Đọc khi chạm việc:** §12 `.claude/rules/tri-thuc.md` (sửa `AGENTS.md`, `docs/knowledge/`) · §13 skill `ghi-bai-hoc`
 (vừa vấp-rồi-sửa, hook nhắc §13) · §14 `.claude/rules/windows-shell.md`; `python -c` / heredoc dài → viết tệp vào
-scratchpad rồi chạy · §16 `~/.claude/harness/docs/16-hoc-tu-ma-nguon-mo.md` (dự án mới).
+scratchpad rồi chạy · §16 `~/.claude/harness/docs/huong-dan/16-hoc-tu-ma-nguon-mo.md` (dự án mới).
 
 **§15** Từ Việt thông dụng; thuật ngữ bắt buộc thì giải thích ngắn lần đầu; nhãn báo cáo giữ nguyên.

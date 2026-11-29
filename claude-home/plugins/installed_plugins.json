@@ -59,6 +59,16 @@
         "lastUpdated": "2026-10-23T10:07:01.694Z",
         "gitCommitSha": "49dd158d1076134a641b33efb035946536778336"
       }
+    ],
+    "pyright-lsp@claude-plugins-official": [
+      {
+        "scope": "user",
+        "installPath": "C:\\Users\\dell\\.claude\\plugins\\cache\\claude-plugins-official\\pyright-lsp\\1.0.0",
+        "version": "1.0.0",
+        "installedAt": "2026-11-29T18:38:37.035Z",
+        "lastUpdated": "2026-11-29T18:38:37.035Z",
+        "gitCommitSha": "0fbfda5a91f4adc311daca25acc99132f40f0b6e"
+      }
     ]
   }
 }

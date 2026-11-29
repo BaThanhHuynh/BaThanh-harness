@@ -5,7 +5,7 @@
       "repo": "anthropics/claude-plugins-official"
     },
     "installLocation": "C:\\Users\\dell\\.claude\\plugins\\marketplaces\\claude-plugins-official",
-    "lastUpdated": "2026-11-29T17:29:35.156Z"
+    "lastUpdated": "2026-11-29T18:59:06.445Z"
   },
   "ponytail": {
     "source": {
@@ -21,7 +21,7 @@
       "repo": "thedotmack/claude-mem"
     },
     "installLocation": "C:\\Users\\dell\\.claude\\plugins\\marketplaces\\thedotmack",
-    "lastUpdated": "2026-11-29T17:29:35.685Z",
+    "lastUpdated": "2026-11-29T18:59:07.539Z",
     "autoUpdate": true
   },
   "caveman": {
