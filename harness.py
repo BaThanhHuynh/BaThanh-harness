@@ -15,6 +15,8 @@
   tim          chạy tay               tra xuyên dự án trong <repo>/docs/knowledge/** và vet/tong-ket/
   quet-commit  githooks/pre-commit    diff đã stage có dạng bí mật -> exit 2 (chặn commit)
   skill        chạy tay / find-skills kho skill theo nhu cầu: tim · tai <github-url> · bat/tat · dong-bo · ngan-sach
+  tra          chạy tay               tra gộp skill (đang nạp + kho) và plugin (mọi chợ), kèm trạng thái; --thong-ke
+  goi-y        UserPromptSubmit       im lặng, trừ khi prompt khớp mạnh skill/plugin đang tắt -> ≤2 dòng gợi ý
 
 Lỗi nội bộ của hook bị nuốt (ghi vet/loi.log) và thoát 0 — harness hỏng không được làm hỏng phiên.
 """
@@ -1533,6 +1535,10 @@ def tu_kiem_bat_buoc():
             git("add", ".")
             r = quet_c()
             assert r.returncode == 2 and b"lo.txt" in r.stderr and bi_mat.encode() not in r.stderr, (bi_mat, r)
+        assert tu_khoa("Cần type checking cho Python, sửa lỗi VAT") == ["checking", "python"], tu_khoa("Cần type checking")
+        assert cham_diem(["python", "checking"], "pyright-lsp", "Python language server for type checking")[1] == \
+            ["python", "checking"]
+        assert cham_diem(["python"], "x", "uses pythonic style")[0] == 1 and cham_diem(["sql"], "x", "nosql")[0] == 0
         assert MAU_TEP_DONG.search("- Sửa VAT ở src/thue.py:88 · kiểm: pytest") and not MAU_TEP_DONG.search("- viec A")
         assert "tệp:dòng" in bn, "«Tiếp theo» thiếu tệp:dòng mà không nhắc"  # bn đã là chuỗi (dòng gán ngay trên)
         # Kho skill: 1.000 skill trong kho không làm phình danh sách; bật/tắt chỉ đụng liên kết + skill-dung.txt.
@@ -1747,24 +1753,118 @@ def tat_skill(ten, goc):
     _ghi_skill_dung(goc, [d for d in _dong_skill_dung(goc) if d.split("\t")[0] != ten])
 
 
-def ngan_sach_skill(goc):
-    """Ước lượng ký tự danh sách skill Claude Code nạp ở cwd=goc: skill user + dự án + plugin bật.
-    Không thấy skill của claude.ai ngoài ~/.claude/skills/synced."""
-    s = CLAUDE_DIR / "skills"
-    tep = [*s.glob("*/SKILL.md"), *s.glob("synced/*/*/SKILL.md"), *(goc / ".claude" / "skills").glob("*/SKILL.md")]
+def plugin_bat(goc):
+    """{tên@chợ: bật?} — cấp user, đè bởi <goc>/.claude/settings(.local).json."""
     bat = (doc_json(CLAUDE_DIR / "settings.json", {}) or {}).get("enabledPlugins", {})
     for ten in ("settings.json", "settings.local.json"):
         bat = {**bat, **((doc_json(goc / ".claude" / ten, {}) or {}).get("enabledPlugins", {}))}
+    return bat
+
+
+def skill_dang_nap(goc):
+    """Các SKILL.md Claude Code nạp ở cwd=goc: skill user + dự án + plugin bật (không thấy skill claude.ai ngoài synced/)."""
+    s = CLAUDE_DIR / "skills"
+    tep = [*s.glob("*/SKILL.md"), *s.glob("synced/*/*/SKILL.md"), *(goc / ".claude" / "skills").glob("*/SKILL.md")]
     cai = (doc_json(CLAUDE_DIR / "plugins" / "installed_plugins.json", {}) or {}).get("plugins", {})
-    for ten, on in bat.items():
+    for ten, on in plugin_bat(goc).items():
         for e in cai.get(ten, []) if on else []:
             tep += Path(e.get("installPath", "")).glob("skills/*/SKILL.md")
+    return {q.resolve() for q in tep}
+
+
+def ngan_sach_skill(goc):
+    """Ước lượng ký tự danh sách skill Claude Code nạp ở cwd=goc."""
     tong = 0
-    for p in {q.resolve() for q in tep}:
+    for p in skill_dang_nap(goc):
         fm = doc_frontmatter(p)
         if fm.get("disable-model-invocation") != "true":
             tong += len(fm.get("name") or p.parent.name) + min(len(fm.get("description", "")), MO_TA_TOI_DA) + 4
     return tong
+
+
+# Tra cứu gộp: skill (đang nạp + kho) và plugin (mọi chợ đã thêm). Tệp/mã không lập chỉ mục: Glob/Grep đã nhanh và
+# không bao giờ cũ; tra định nghĩa/tham chiếu chính xác dùng plugin LSP theo dự án.
+TU_BO_QUA = set("this that with from have what when where which into your about make need want using used them then "
+                "than they will would should could their there these those also just only more most some such very "
+                "file files code test tests data like does done help please work task tasks type types".split())
+NGUONG_GOI_Y = 2  # số từ khoá khác nhau phải khớp mô tả mới gợi ý (hoặc 1 từ trùng đúng tên)
+
+
+def tu_khoa(vb):
+    """Từ ASCII ≥4 ký tự (mô tả skill/plugin là tiếng Anh; tiếng Việt có dấu tự rơi)."""
+    return list(dict.fromkeys(t.strip(".-") for t in re.findall(r"[a-z][a-z0-9+#.-]{3,}", vb.lower())
+                              if t.strip(".-") not in TU_BO_QUA))
+
+
+def danh_muc(goc):
+    """[(loại, tên, trạng thái, mô tả)]: skill đang nạp, skill trong kho, plugin trong các chợ đã thêm."""
+    ds, co = [], set()
+    for p in skill_dang_nap(goc):
+        fm = doc_frontmatter(p)
+        co.add(fm.get("name") or p.parent.name)
+        ds.append(("skill", fm.get("name") or p.parent.name, "đang nạp", " ".join(fm.get("description", "").split())))
+    ci = KHO_SKILL / "CHI_MUC.tsv"
+    for d in ci.read_text(encoding="utf-8").splitlines() if ci.exists() else []:
+        ten, mt = (d.split("\t") + [""])[:2]
+        if ten not in co:
+            ds.append(("skill", ten, "trong kho", mt))
+    bat = plugin_bat(goc)
+    cai = (doc_json(CLAUDE_DIR / "plugins" / "installed_plugins.json", {}) or {}).get("plugins", {})
+    for f in (CLAUDE_DIR / "plugins" / "marketplaces").glob("*/.claude-plugin/marketplace.json"):
+        for p in (doc_json(f, {}) or {}).get("plugins", []):
+            k = f"{p.get('name')}@{f.parent.parent.name}"
+            tt = "bật" if bat.get(k) else "đã cài, tắt" if k in cai else "chưa cài"
+            ds.append(("plugin", k, tt, " ".join(str(p.get("description", "")).split())))
+    return ds
+
+
+def cham_diem(tk, ten, mt):
+    t, m = ten.lower(), mt.lower()
+    trung = [k for k in tk if k in t or re.search(rf"\b{re.escape(k)}", m)]
+    return len(trung) + sum(k in t for k in tk), trung
+
+
+def tra_cuu(tk, goc, n=15):
+    kq = []
+    for muc in danh_muc(goc):
+        d, trung = cham_diem(tk, muc[1], muc[3])
+        if d:
+            kq.append((d, muc, trung))
+    return sorted(kq, key=lambda x: (-x[0], x[1][2] not in ("đang nạp", "bật")))[:n]
+
+
+def goi_y():
+    """UserPromptSubmit: im lặng trừ khi prompt khớp mạnh một skill/plugin ĐANG TẮT -> ≤2 dòng. Ghi vết để đo trúng."""
+    vao = doc_dau_vao()
+    prompt = vao.get("prompt", "")
+    tk = [] if prompt.lstrip().startswith("/") else tu_khoa(prompt)
+    if not tk:
+        return
+    kq = tra_cuu(tk, goc_du_an(vao.get("cwd") or None), 50)
+    manh = [(d, loai, ten, tt, trung) for d, (loai, ten, tt, mt), trung in kq
+            if tt not in ("đang nạp", "bật") and (len(trung) >= NGUONG_GOI_Y or ten.split("@")[0].lower() in tk)]
+    # Đã có skill/plugin đang dùng khớp ngang -> im (30/11: «review diff» gợi ý coderabbit khi code-review đang bật).
+    if not manh or any(m[1][2] in ("đang nạp", "bật") and m[0] >= manh[0][0] for m in kq):
+        return
+    manh = [m[1:] for m in manh if m[0] == manh[0][0]][:2]  # chỉ mục điểm cao nhất: mục kém hơn là nhiễu (đo 30/11)
+    ghi_vet(vao.get("session_id", ""), {"t": bay_gio(), "loai": "goi-y", "ten": [m[1] for m in manh]})
+    xuat({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(
+        f"[HARNESS gợi ý] {loai} `{ten}` ({tt}) khớp: {', '.join(trung)}. Hợp việc thì dùng theo skill find-skills "
+        "(kho: Read SKILL.md / skill bat; plugin: hỏi rồi enable --scope project); không hợp thì bỏ qua, đừng nhắc."
+        for loai, ten, tt, trung in manh)}})
+
+
+def thong_ke_goi_y():
+    """Gợi ý trúng = sau gợi ý, cùng phiên, có lượt gọi nhắc tới tên đó (Skill, Read SKILL.md, skill bat, plugin enable)."""
+    so = trung = 0
+    for p in VET_PHIEN.glob("*.jsonl"):
+        vet = doc_vet(p.stem)
+        for i, b in enumerate(vet):
+            if b.get("loai") == "goi-y":
+                so += 1
+                sau = " ".join(x.get("tom_tat", "") for x in vet[i + 1:] if x.get("loai") == "goi")
+                trung += any(t.split("@")[0] in sau for t in b.get("ten", []))
+    return so, trung
 
 
 def tao_workspace_quan_sat():
@@ -1863,6 +1963,19 @@ def skill():
         raise SystemExit(skill.__doc__)
 
 
+def tra():
+    """Chạy tay: harness.py tra <từ khoá…> — skill + plugin gộp, có trạng thái | tra --thong-ke — tỷ lệ gợi ý trúng."""
+    if "--thong-ke" in sys.argv:
+        so, trung = thong_ke_goi_y()
+        print(f"gợi ý: {so} · trúng: {trung} · tỷ lệ: {trung / so:.0%}" if so else "chưa có gợi ý nào trong vết")
+        return
+    tk = tu_khoa(" ".join(sys.argv[2:]))
+    if not tk:
+        raise SystemExit(tra.__doc__)
+    for d, (loai, ten, tt, mt), _ in tra_cuu(tk, goc_du_an()):
+        print(f"{loai:6} {ten} [{tt}] — {mt[:120]}")
+
+
 def nb():
     """Chạy tay `harness.py nb <tệp.ipynb> [i]` — Read trả cả notebook nên đọc từng phần bằng lệnh này.
     Không `i` -> mỗi cell một dòng (số, loại, dòng đầu); có `i` -> nguồn cell i."""
@@ -1879,7 +1992,7 @@ def nb():
 LENH = {"bat-dau": bat_dau, "canh-cong": canh_cong, "sau-cong-cu": sau_cong_cu, "nb": nb,
         "ket-phien": ket_phien, "truoc-nen": lambda: ket_phien(truoc_nen=True), "quet": quet, "bao-cao": bao_cao, "do-cong": do_cong,
         "chi-muc": chi_muc, "do-ton": do_ton, "tim": tim, "tu-kiem-bat-buoc": tu_kiem_bat_buoc, "quet-commit": quet_commit,
-        "skill": skill}
+        "skill": skill, "tra": tra, "goi-y": goi_y}
 
 
 def main():
@@ -1894,7 +2007,7 @@ def main():
     try:
         ham()
     except Exception:
-        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc, nb, skill):
+        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc, nb, skill, tra):
             raise
         import traceback  # chỉ nhánh lỗi cần; nạp ở đầu tệp thì hook nào cũng trả ~95 ms
         LOG_LOI.parent.mkdir(parents=True, exist_ok=True)

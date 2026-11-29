@@ -172,6 +172,12 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
   Nguồn ponytail ghim `HEAD` (không có commit trong cache) — `dong-bo` ở máy khác lấy bản mới nhất.
 - **autoCompactWindow Opus 400K → 200K (30/11):** chi phí mỗi lượt ∝ ngữ cảnh; cổng 170K + `ban-giao-phien` sang phiên
   mới rẻ hơn kéo phiên tới 400K. `bat-dau` cảnh báo khi «Tiếp theo» của `trang_thai.md` thiếu `tệp:dòng`.
+- **Tra cứu gộp + gợi ý (30/11):** `harness.py tra <từ khoá>` = skill (đang nạp + kho) và plugin (mọi chợ đã thêm, 321
+  mục) kèm trạng thái. Hook `UserPromptSubmit` → `goi-y`: im lặng, trừ khi prompt khớp ≥ 2 từ khoá (hoặc đúng tên) một
+  skill/plugin **đang tắt** và không có cái đang bật khớp ngang → ≤ 2 dòng; ~0,4 s mỗi prompt. Thử 6 câu: trúng
+  pyright-lsp, vercel, supabase; im ở «review diff» (code-review đang bật). Đo: `harness.py tra --thong-ke` (06/12
+  xem tỷ lệ trúng; thấp thì gỡ hook). **Không** lập chỉ mục tệp/mã: Glob/Grep nhanh, không bao giờ cũ; tra định nghĩa
+  / tham chiếu dùng plugin LSP theo dự án (`pyright-lsp` cho các repo Python).
 - `D:\codevstdio\CLAUDE.md` vẫn là **bản chép**: thử `@~/.claude/harness/codevstdio/CLAUDE.md` ngày 30/11 thì `claude -p`
   ở repo ITS không nạp (import ngoài dự án cần mỗi dự án duyệt; 10/13 dự án chưa duyệt).
 

@@ -1,6 +1,6 @@
 # INVENTORY — những gì harness đang có
 
-> Sinh tự động bởi `python ~/.claude/harness/harness.py quet` lúc 2026-11-30T01:17:08. **Đừng sửa tay.**
+> Sinh tự động bởi `python ~/.claude/harness/harness.py quet` lúc 2026-11-30T01:35:29. **Đừng sửa tay.**
 > Dùng để TRA CỨU «tổng thể có gì». Chọn công cụ theo loại việc: `DINH-TUYEN.md`.
 > Tên để gọi luôn lấy từ danh sách của phiên hiện tại — skill của plugin «tắt» không gọi được.
 

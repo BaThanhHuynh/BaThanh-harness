@@ -11,6 +11,7 @@ Lệnh: `H=~/.claude/harness/harness.py` — mọi lệnh chạy ở thư mục 
 
 ## Quy trình
 
+0. Hook có thể đã gợi ý sẵn (`[HARNESS gợi ý] …`). Tra gộp skill + plugin: `python $H tra <từ khoá tiếng Anh>`.
 1. **Tra kho:** `python $H skill tim <2–4 từ khoá tiếng Anh>` → tối đa 15 dòng «tên — mô tả» (`*` = đã bật ở dự án
    này). Hợp thì nhảy bước 5. Chỉ cần đọc thì `Read ~/.claude/kho-skill/<tên>/SKILL.md` luôn, khỏi bật.
 2. **Tìm trực tuyến** (tự làm, không hỏi), dừng khi có 1–3 ứng viên tốt:
