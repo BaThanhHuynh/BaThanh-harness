@@ -140,8 +140,8 @@ bớt ~2,5K + 1,9K mô tả skill, mất cập nhật và script đi kèm phải
 
 **Effort:** khoá `effortLevel` (low/medium/high/xhigh) trong settings, theo model ở `modelSettings.<model>.effortLevel`;
 biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5` = `high`. Đề xuất `medium` cho phiên chính, bật
-`high`/`xhigh` tay khi lập kế hoạch hay gỡ lỗi khó — **chờ người dùng duyệt** trước khi sửa `~/.claude/settings.json`;
-đo bằng `ty_le_ra` ở Task 8 (06/12).
+`high`/`xhigh` tay khi lập kế hoạch hay gỡ lỗi khó. **29/11: người dùng chọn giữ `high`** — không sửa
+`~/.claude/settings.json`; `ty_le_ra` ở Task 8 (06/12) so với mốc trên mà không có thay đổi effort.
 
 ## MCP server dùng chung
 
