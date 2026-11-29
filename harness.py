@@ -101,9 +101,13 @@ VO_SHELL = {"bash", "sh", "cmd", "powershell", "pwsh"}
 CO_VO_SHELL = {"-c", "-command", "/c"}
 THONG_DICH = VO_SHELL | {"iex", "invoke-expression", "eval", "source", "xargs"}  # có mặt -> tham số lệnh dữ liệu cũng là lệnh
 # Cổng quy trình tắt được bằng HARNESS_TAT=a,b (để có nhánh «off» khi đo); bi-mat-*, pha-huy thì không.
-CONG_TAT_DUOC = ("superpowers", "doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-thuc")
+CONG_TAT_DUOC = ("doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-thuc", "cho-ngu")
 MAU_PIP = re.compile(r"\bpip3?(\.exe)?\s+install\b|-m\s+pip\s+install\b", _I)
 MAU_CO_VENV = re.compile(r"venv|conda|virtualenv|\buv\s+pip\b", _I)
+# §11: vòng `sleep N` chờ tệp output của tác vụ nền — mỗi vòng là một lượt gọi gửi lại cả ngữ cảnh (29/11: lệnh nền tự báo khi xong).
+MAU_CHO_NGU = re.compile(r"(?:^|[;&|(\n]|\bdo|\bthen)\s*(?:sleep|start-sleep)\s+(?:-\w+\s+)?\d", _I)
+MAU_TASK_OUTPUT = re.compile(r"tasks[\\/][^\s'\"]*\.output", _I)
+TRAN_DONG_DAU_PHIEN = 40  # dòng. Ngữ cảnh đầu phiên (SessionStart) tính vào mọi lượt gọi sau đó (đo 29/11 trong kế hoạch quota)
 MAU_BI_MAT = (
     re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|pwd|bearer)(\s*[:=]\s*|\s+)['\"]?[^\s'\"]+"),
     # [A-Z ]* thay cho .*: với .* thì chính dòng mẫu này cũng khớp và quet-commit chặn commit harness.py.
@@ -205,11 +209,6 @@ def la_tep_du_an(p):
     return s.startswith(chuan_hoa(str(HOP_DONG)) + os.sep) or any((d / ".git").exists() for d in p.parents)
 
 
-def goi_skill(b, tien_to):
-    return (b.get("loai") == "goi" and b.get("cong_cu") == "Skill" and b.get("ok")
-            and b.get("tom_tat", "").startswith(tien_to))
-
-
 def thieu_xac_minh(goi):
     """Số tệp dự án chưa được xác minh (0 = đủ): một lệnh Bash/PowerShell chạy thành công SAU lần ghi cuối.
     Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói)."""
@@ -290,7 +289,7 @@ def quyet_dinh(vao, cong, loai, ly_do):
 
 def canh_cong():
     vao = doc_dau_vao()
-    if not cong_quyen(vao) and not cong_superpowers(vao) and not cong_doc_lon(vao):
+    if not cong_quyen(vao) and not cong_cho_ngu(vao) and not cong_doc_lon(vao):
         cong_ngu_canh(vao)
 
 
@@ -356,6 +355,23 @@ def cong_quyen(vao):
     return False
 
 
+def cong_cho_ngu(vao):
+    """§11: lệnh vừa `sleep N` vừa đụng tasks/*.output (vòng chờ tác vụ nền) -> từ chối."""
+    if vao.get("tool_name") not in CONG_CU_LENH:
+        return False
+    lenh = (vao.get("tool_input") or {}).get("command", "")
+    if not (MAU_CHO_NGU.search(lenh) and MAU_TASK_OUTPUT.search(lenh)):
+        return False
+    return quyet_dinh(vao, "cho-ngu", "deny", "[HARNESS §11] Không chờ tác vụ nền bằng vòng `sleep` — mỗi vòng là một lượt "
+                      "gọi gửi lại cả ngữ cảnh. Lệnh nền tự báo khi xong; cần chờ một điều kiện thì dùng Monitor.")
+
+
+def cat_dong(dong, tran=TRAN_DONG_DAU_PHIEN):
+    """Tách phần tử nhiều dòng thành từng dòng, đưa dòng có ⚠️ lên đầu (giữ thứ tự), cắt còn `tran` dòng."""
+    ds = [d for x in dong for d in x.split("\n")]
+    return ([d for d in ds if "⚠️" in d] + [d for d in ds if "⚠️" not in d])[:tran]
+
+
 def quet_commit():
     """githooks/pre-commit, chạy SAU `git add` của hook (nó chép settings.json, skills vào dot-claude/): dòng thêm
     trong diff đã stage khớp MAU_BI_MAT[1] -> exit 2. Push không quét riêng: commit nào cũng đã qua đây."""
@@ -372,19 +388,6 @@ def quet_commit():
         sys.stderr.write("[HARNESS §10] Diff đã stage có dạng bí mật — chặn commit:\n" + "\n".join(trung)
                          + "\nBỏ stage tệp đó, chuyển giá trị sang biến môi trường; khoá thật từng bị đẩy lên thì thu hồi trước.\n")
         sys.exit(2)
-
-
-def cong_superpowers(vao):
-    """Bắt buộc 15/11/2026: ghi tệp dự án khi phiên chưa gọi skill superpowers nào -> từ chối."""
-    # ponytail: chỉ thấy Edit/Write; ghi bằng Bash (sed -i, heredoc) lọt cổng — §5 cấm cách đó; bắt cả lệnh nếu tái phạm.
-    ten, tham_so = vao.get("tool_name", ""), vao.get("tool_input") or {}
-    p = duong_dan_tep(tham_so) if ten in CONG_CU_GHI else ""
-    if not p or not la_tep_du_an(p) or any(goi_skill(b, "superpowers:") for b in doc_vet(vao.get("session_id", ""))):
-        return False
-    return quyet_dinh(vao, "superpowers", "deny",
-                      "[HARNESS §5] Phiên chưa gọi skill superpowers nào — bắt buộc trước khi ghi tệp dự án. Gọi `Skill` "
-                      "khớp trạng thái: superpowers:brainstorming / writing-plans (PLAN), test-driven-development / "
-                      "executing-plans (IMPLEMENT), systematic-debugging (lỗi) — rồi ghi lại.")
 
 
 def ky_goi(ten, tham_so):
@@ -865,7 +868,7 @@ def bat_dau():
         dong.append(lech)
     if not dong:
         return
-    xuat({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(dong)}})
+    xuat({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(cat_dong(dong))}})
 
 
 # ---------------------------------------------------------------- chạy tay: quét và báo cáo
@@ -1218,7 +1221,7 @@ def chuan_hoa_ten_du_an(duong_dan):
 
 
 def tu_kiem_bat_buoc():
-    """Chạy tay: kiểm cổng superpowers, cổng bàn giao §13, bộ nhớ đầu phiên và `tim` bằng một phiên giả, xong xoá vết giả."""
+    """Chạy tay: kiểm cổng quyền, cổng bàn giao §13, bộ nhớ đầu phiên và `tim` bằng một phiên giả, xong xoá vết giả."""
     import shutil, subprocess, tempfile, uuid
     sid = "tu-kiem-" + uuid.uuid4().hex[:8]
     goc_gia = GOC_REPO / "_tu_kiem"
@@ -1235,9 +1238,6 @@ def tu_kiem_bat_buoc():
 
     def ghi(p):
         return {"tool_name": "Write", "tool_input": {"file_path": p, "content": ""}}
-
-    def skill(ten):
-        return {"tool_name": "Skill", "tool_input": {"skill": ten}}
 
     g = lambda p: {"loai": "goi", "tep": str(p)}
     try:
@@ -1336,15 +1336,20 @@ def tu_kiem_bat_buoc():
         lenh = lambda c: {"tool_name": "Bash", "tool_input": {"command": c}}
         assert "ghi vào .env" in chay("canh-cong", **lenh("echo x > .env")), "sót ghi .env"
         assert "in .env" in chay("canh-cong", **lenh("cat .env")), "sót in .env"
-        assert '"deny"' in chay("canh-cong", **ghi(du_an)), "chưa gọi superpowers mà ghi tệp dự án vẫn lọt"
+        assert chay("canh-cong", **ghi(du_an)) == "", "phiên chưa gọi skill mà ghi tệp dự án vẫn bị chặn"
         cong = lambda ten, q: any(b.get("loai") == "cong" and b.get("cong") == ten and b.get("quyet") == q for b in doc_vet(sid))
-        assert cong("superpowers", "deny"), "cổng bắn mà không ghi vết"
-        assert chay("canh-cong", _env={"HARNESS_TAT": "doc-lon, superpowers"}, **ghi(du_an)) == "", "tắt cổng mà vẫn chặn"
-        assert cong("superpowers", "tat"), "cổng tắt mà không ghi «lẽ ra đã bắn»"
+        assert '"ask"' in chay("canh-cong", _env={"HARNESS_TAT": "doc-lon"}, **lenh("git push")), "tắt cổng khác mà cổng an ninh mất"
         assert '"ask"' in chay("canh-cong", _env={"HARNESS_TAT": "pha-huy"}, **lenh("git push")), "tắt được cổng an ninh"
         assert chay("canh-cong", **ghi(ngoai)) == "", "tệp ngoài dự án bị chặn nhầm"
-        chay("sau-cong-cu", **skill("superpowers:writing-plans"))
-        assert chay("canh-cong", **ghi(du_an)) == "", "đã gọi superpowers mà vẫn bị chặn"
+        # §11: vòng sleep chờ tasks/*.output -> chặn (lệnh nền tự báo khi xong); sleep thường / đọc output thì để qua.
+        deny = lambda s: '"deny"' in chay("canh-cong", **lenh(s))
+        assert deny("while ! grep -q xong C:/t/tasks/b1.output; do sleep 5; done"), "vòng sleep chờ output lọt"
+        assert deny("sleep 30; cat tasks/b1.output") and deny(r"Start-Sleep -Seconds 5; Get-Content tasks\b1.output")
+        assert not deny("grep -c sleep tasks/b1.output"), "đọc output có chữ sleep bị chặn nhầm"
+        assert not deny("sleep 2"), "sleep không chờ tasks bị chặn (Claude Code tự lo)"
+        r = cat_dong([f"d{i}" for i in range(50)] + ["- ⚠️ lech"])
+        assert len(r) == 40 and r[0] == "- ⚠️ lech", r[:2]
+        assert cat_dong(["a\nb"]) == ["a", "b"]
         def tin(s):
             p = tam / "tx_bc.jsonl"
             p.write_text(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": s}]}}) + "\n",
@@ -1435,7 +1440,7 @@ def tu_kiem_bat_buoc():
         goc_o = Path(tam.anchor)
         assert "gốc ổ đĩa" in chay("bat-dau", cwd=str(goc_o)), "mở phiên ở gốc ổ đĩa mà không cảnh báo"
         assert "gốc ổ đĩa" not in chay("bat-dau", cwd=str(tam)), "cảnh báo gốc ổ đĩa nhầm"
-        assert "superpowers" in chay("do-cong"), "do-cong không thấy cổng của phiên giả"
+        assert "pha-huy" in chay("do-cong"), "do-cong không thấy cổng của phiên giả"
         doc_lai = lambda **ts: {"tool_name": "Read", "tool_input": {"file_path": du_an, **ts}}
         o = [chay("sau-cong-cu", **doc_lai()) for _ in range(8)]
         assert "vòng lặp" not in o[3] and "vòng lặp" in o[4], "5 lượt giống hệt mà không cảnh báo"
@@ -1443,6 +1448,8 @@ def tu_kiem_bat_buoc():
         assert not any("vòng lặp" in chay("sau-cong-cu", **doc_lai(offset=i)) for i in range(5)), "khác offset mà báo lặp"
         # §11 giao việc: phiên chính đọc/tìm liền NGUONG_GIAO_VIEC lượt -> gợi ý quet-ma, một lần mỗi chuỗi.
         chay("sau-cong-cu", **ghi(ngoai))
+        assert chay("sau-cong-cu", tool_name="Read", tool_input={"file_path": str(lon), "limit": 5}) == "", "PostToolUse bình thường mà không im lặng"
+        chay("sau-cong-cu", **ghi(ngoai))  # ghi lại để chuỗi đọc/tìm của giao-viec bắt đầu từ 0
         o = [chay("sau-cong-cu", tool_name="Grep", tool_input={"pattern": f"m{i}"}) for i in range(NGUONG_GIAO_VIEC)]
         assert "quet-ma" not in o[-2] and "quet-ma" in o[-1], "đọc/tìm liền ở phiên chính mà không gợi ý giao quet-ma"
         # Hộp duyệt ngữ cảnh phải bắn TRƯỚC autoCompact 200K, và lời nhắc là mệnh lệnh checkpoint.
