@@ -11,6 +11,7 @@
   quet         chạy tay               sinh INVENTORY.md
   chi-muc      chạy tay               sinh bảng tra «mã mục -> tệp» cho một thư mục tài liệu
   bao-cao      chạy tay               in tổng kết các phiên gần đây
+  nb           chạy tay               liệt kê cell / in một cell của .ipynb (Read bỏ qua offset với notebook)
   tim          chạy tay               tra xuyên dự án trong <repo>/docs/knowledge/** và vet/tong-ket/
   quet-commit  githooks/pre-commit    diff đã stage có dạng bí mật -> exit 2 (chặn commit)
 
@@ -64,7 +65,10 @@ CONG_CU_GHI = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 CONG_CU_LENH = ("Bash", "PowerShell")
 PLUGIN_BAT_BUOC = ("superpowers@claude-plugins-official", "ponytail@ponytail")  # người dùng chốt 15/11/2026
 SKILL_XAC_MINH = "superpowers:verification-before-completion"
-NGUONG_DOC_LON = 200_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đưa vào ngữ cảnh
+NGUONG_DOC_LON = 60_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đưa vào ngữ cảnh; 29/11: main.log 194 KB lọt mốc 200 KB cũ
+NGUONG_NOTEBOOK = 20_000  # byte. Read .ipynb trả cả tệp, bỏ qua offset/limit (29/11: limit=1 vẫn trả 42K ký tự)
+NGUONG_GIAO_VIEC = 10  # lượt đọc/tìm liền ở phiên chính -> gợi ý giao quet-ma (29/11: MedicalGraph 166 Bash, 1 subagent)
+CONG_CU_DOC = ("Read", "Grep", "Glob", "Bash", "PowerShell")
 DUOI_NHI_PHAN = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp")  # Read tự thu nhỏ. PDF không: đo 25/11 một lần đọc ~70K token
 NGUONG_DOC_LAI = 2  # Read cùng tham số, tệp chưa đổi, đã 2 lần từ lần nén cuối -> chặn lần 3 (đo 25/11: một tệp đọc 130 lần)
 
@@ -208,13 +212,14 @@ def goi_skill(b, tien_to):
 
 
 def thieu_xac_minh(goi):
-    """Số tệp dự án chưa được xác minh (0 = đủ): sau lần ghi cuối phải có cả skill verification-before-completion
-    lẫn một lệnh Bash/PowerShell chạy thành công. Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói)."""
+    """Số tệp dự án chưa được xác minh (0 = đủ): skill verification-before-completion đã gọi trong phiên (nạp một lần,
+    còn nằm trong ngữ cảnh — 29/11: bắt gọi lại sau mỗi lần ghi = 13 lần/phiên) và một lệnh Bash/PowerShell chạy thành
+    công SAU lần ghi cuối. Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói)."""
     tep, skill, lenh = set(), False, False
     for b in goi:
         if b.get("tep") and la_tep_du_an(b["tep"]):
             tep.add(chuan_hoa(b["tep"]))
-            skill = lenh = False
+            lenh = False
         elif goi_skill(b, SKILL_XAC_MINH):
             skill = True
         elif b.get("cong_cu") in CONG_CU_LENH and b.get("ok"):
@@ -390,6 +395,14 @@ def cong_doc_lon(vao):
                                             f"[HARNESS §11] Chặn đọc lại: `{p.name}` đã đọc {lan} lần cùng tham số, tệp chưa đổi — nội dung "
                                             "vẫn trong ngữ cảnh, dùng lại. Cần đoạn khác thì đổi offset/limit."):
         return True
+    # Notebook: lần đọc đầu phải cho qua (NotebookEdit đòi Read trước + lấy cell id); đọc lại khác offset vẫn trả cả tệp.
+    if p.suffix.lower() == ".ipynb" and p.stat().st_size > NGUONG_NOTEBOOK and any(
+            b.get("loai") == "goi" and b.get("cong_cu") == "Read" and b.get("ok") and b.get("mt") == mt
+            and b.get("tom_tat") == tom_tat("Read", tham_so) for b in vet[nen + 1:]):
+        return quyet_dinh(vao, "doc-lon", "deny",
+                          f"[HARNESS §11] `{p.name}` là notebook {p.stat().st_size // 1000} KB đã đọc, chưa đổi — Read trả "
+                          f"cả tệp, bỏ qua offset/limit. Nội dung vẫn trong ngữ cảnh; tra cell: `python "
+                          f"~/.claude/harness/harness.py nb \"{p}\"` (thêm số cell để in một cell); sửa bằng NotebookEdit.")
     if (any(k in tham_so for k in ("offset", "limit", "pages")) or p.suffix.lower() in DUOI_NHI_PHAN
             or p.stat().st_size <= NGUONG_DOC_LON):
         return False
@@ -513,6 +526,18 @@ def sau_cong_cu():
         if chuan_hoa(tep) not in da_ghi and len(da_ghi) == NGUONG_SO_TEP:
             canh_bao.append(("pham-vi", f"Đã ghi sang tệp thứ {NGUONG_SO_TEP + 1} khác nhau. §5: đối chiếu với nhóm «Sẽ sửa» đã công bố; "
                                         "tệp nào ngoài phạm vi thì dừng và xin xác nhận trước khi sửa tiếp."))
+
+    # Dây ngắt 4 — §11 giao việc: phiên chính (subagent có agent_id) đọc/tìm liền mà không ghi, không giao việc.
+    if ten in CONG_CU_DOC and not vao.get("agent_id"):
+        chuoi = 1
+        for b in reversed(goi):
+            if b.get("cong_cu") not in CONG_CU_DOC:
+                break
+            chuoi += 1
+        if chuoi == NGUONG_GIAO_VIEC:
+            canh_bao.append((f"giao-viec-{len(goi)}", f"Phiên chính đã {chuoi} lượt đọc/tìm liền mà chưa ghi gì. Còn dò "
+                             "tiếp thì giao `Agent` `subagent_type: \"quet-ma\"` (Haiku), chỉ nhận kết luận + tệp:dòng; "
+                             "sắp xong thì làm tiếp."))
 
     loi = cam_bien(tep) if tep else None
     for khoa, _ in canh_bao:
@@ -687,8 +712,8 @@ def ket_phien(truoc_nen=False):
     p_tk.write_text(json.dumps(tk, ensure_ascii=False, indent=1), encoding="utf-8")
     ly_do = []
     if chan:
-        ly_do.append(f"[HARNESS §5] {chan} tệp dự án đã ghi mà sau lần ghi cuối chưa có đủ: gọi `{SKILL_XAC_MINH}` "
-                     "và chạy thành công một lệnh kiểm (test, build, chạy thử). Làm đủ hai việc rồi mới báo xong; không "
+        ly_do.append(f"[HARNESS §5] {chan} tệp dự án đã ghi mà chưa kiểm: chạy thành công một lệnh kiểm (test, build, "
+                     f"chạy thử) sau lần ghi cuối; phiên chưa gọi `{SKILL_XAC_MINH}` thì gọi một lần. Xong mới báo; không "
                      "có lệnh kiểm nào hợp thì chạy một lệnh đọc lại kết quả và ghi CHƯA KIỂM CHỨNG.")
     if repo_no:
         noi = ", ".join(str(GOC_REPO / r / "docs" / "knowledge") for r in repo_no)
@@ -1196,6 +1221,7 @@ def tu_kiem_bat_buoc():
         assert thieu_xac_minh([g(du_an), {**kt, "ok": False}, sk]) == 1, "lệnh kiểm hỏng mà tính là đã kiểm"
         assert thieu_xac_minh([kt, g(du_an), sk]) == 1, "lệnh kiểm TRƯỚC lần ghi cuối mà tính là đã kiểm"
         assert thieu_xac_minh([g(du_an), kt, sk]) == 0, "đã gọi skill + chạy lệnh kiểm mà vẫn giữ"
+        assert thieu_xac_minh([sk, g(du_an), kt]) == 0, "skill đã nạp trong phiên mà mỗi lần ghi lại bắt gọi lại"
         # Mẫu lỗi sandbox: lấy từ lỗi thật trong transcript (26/11) + mã lỗi của các backend sandbox.
         for s in ["/usr/bin/bash: line 1: /probe.py: Permission denied", "Remove-Item : Access is denied",
                   "ls: cannot open 'x': Operation not permitted", "Error: EPERM: operation not permitted, open 'x'",
@@ -1297,6 +1323,19 @@ def tu_kiem_bat_buoc():
         doc = lambda **ts: {"tool_name": "Read", "tool_input": {"file_path": str(lon), **ts}}
         assert "§11" in chay("canh-cong", **doc()), "đọc trọn tệp lớn mà không bị chặn"
         assert chay("canh-cong", **doc(limit=50)) == "", "đọc có limit mà vẫn bị chặn"
+        vua = tam / "vua.txt"
+        vua.write_text("x" * 70_000, encoding="utf-8")
+        assert "§11" in chay("canh-cong", tool_name="Read", tool_input={"file_path": str(vua)}), "đọc trọn tệp 70 KB mà lọt"
+        so_tay = tam / "a.ipynb"
+        so_tay.write_text(json.dumps({"cells": [{"cell_type": "code", "source": ["import os\n", "x = 1\n"]},
+                                                {"cell_type": "markdown", "source": "# T\n" + "y" * 25_000}]}), encoding="utf-8")
+        doc_nb = lambda **ts: {"tool_name": "Read", "tool_input": {"file_path": str(so_tay), **ts}}
+        assert chay("canh-cong", **doc_nb()) == "", "chặn lần đọc notebook đầu — NotebookEdit đòi Read trước mới sửa được"
+        chay("sau-cong-cu", **doc_nb())
+        assert "harness.py nb" in chay("canh-cong", **doc_nb(offset=86, limit=1)), \
+            "notebook lớn đã đọc, đọc lại khác offset mà lọt (Read bỏ qua offset với .ipynb)"
+        assert "  0 code import os" in chay("nb", str(so_tay)), "nb không liệt kê cell"
+        assert chay("nb", str(so_tay), "0").replace("\r\n", "\n").startswith("import os\nx = 1"), "nb không in đúng cell"
         pdf = tam / "lon.pdf"
         pdf.write_bytes(b"%PDF" + b"x" * 250_000)
         doc_pdf = lambda **ts: {"tool_name": "Read", "tool_input": {"file_path": str(pdf), **ts}}
@@ -1326,6 +1365,10 @@ def tu_kiem_bat_buoc():
         assert "vòng lặp" not in o[3] and "vòng lặp" in o[4], "5 lượt giống hệt mà không cảnh báo"
         assert "đừng gọi lại" not in o[6] and "đừng gọi lại" in o[7], "8 lượt giống hệt mà không nhắc chi tiết"
         assert not any("vòng lặp" in chay("sau-cong-cu", **doc_lai(offset=i)) for i in range(5)), "khác offset mà báo lặp"
+        # §11 giao việc: phiên chính đọc/tìm liền NGUONG_GIAO_VIEC lượt -> gợi ý quet-ma, một lần mỗi chuỗi.
+        chay("sau-cong-cu", **ghi(ngoai))
+        o = [chay("sau-cong-cu", tool_name="Grep", tool_input={"pattern": f"m{i}"}) for i in range(NGUONG_GIAO_VIEC)]
+        assert "quet-ma" not in o[-2] and "quet-ma" in o[-1], "đọc/tìm liền ở phiên chính mà không gợi ý giao quet-ma"
         # Hộp duyệt ngữ cảnh phải bắn TRƯỚC autoCompact 200K, và lời nhắc là mệnh lệnh checkpoint.
         tx_lon = tam / "tx_lon.jsonl"
         tx_lon.write_text(json.dumps({"type": "assistant", "message": {"usage": {"cache_read_input_tokens": 175_000}}}) + "\n",
@@ -1367,7 +1410,20 @@ def tu_kiem_bat_buoc():
         (VET_TONG_KET / f"{sid}.json").unlink(missing_ok=True)
 
 
-LENH = {"bat-dau": bat_dau, "canh-cong": canh_cong, "sau-cong-cu": sau_cong_cu,
+def nb():
+    """Chạy tay `harness.py nb <tệp.ipynb> [i]` — Read trả cả notebook nên đọc từng phần bằng lệnh này.
+    Không `i` -> mỗi cell một dòng (số, loại, dòng đầu); có `i` -> nguồn cell i."""
+    tep, *i = sys.argv[2:]
+    cells = json.loads(Path(tep).read_text(encoding="utf-8"))["cells"]
+    if i:
+        sys.stdout.write("".join(cells[int(i[0])]["source"]))
+        return
+    for k, c in enumerate(cells):
+        dau = "".join(c["source"]).strip().partition("\n")[0]
+        print(f"{k:>3} {c['cell_type'][:4]} {dau[:120]}")
+
+
+LENH = {"bat-dau": bat_dau, "canh-cong": canh_cong, "sau-cong-cu": sau_cong_cu, "nb": nb,
         "ket-phien": ket_phien, "truoc-nen": lambda: ket_phien(truoc_nen=True), "quet": quet, "bao-cao": bao_cao, "do-cong": do_cong,
         "chi-muc": chi_muc, "do-ton": do_ton, "tim": tim, "tu-kiem-bat-buoc": tu_kiem_bat_buoc, "quet-commit": quet_commit}
 
@@ -1384,7 +1440,7 @@ def main():
     try:
         ham()
     except Exception:
-        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc):
+        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc, nb):
             raise
         import traceback  # chỉ nhánh lỗi cần; nạp ở đầu tệp thì hook nào cũng trả ~95 ms
         LOG_LOI.parent.mkdir(parents=True, exist_ok=True)

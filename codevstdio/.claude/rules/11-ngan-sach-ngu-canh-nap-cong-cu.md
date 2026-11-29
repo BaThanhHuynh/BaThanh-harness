@@ -11,11 +11,11 @@ Chi phí ≈ số lượt gọi × ngữ cảnh mỗi lượt. Đo phiên: `pyth
 - **Trần phiên:** quá 60 lượt gọi hoặc ngữ cảnh vượt 170K token mỗi lượt (harness hỏi ở mốc này) → ghi bàn giao vào
   `docs/knowledge/nhat_ky/` + `trang_thai.md`, đề nghị phiên mới kèm câu lệnh dán sẵn; người dùng từ chối → bàn giao
   rồi dừng. Việc mới thì phiên mới.
-- **Model** (agent tự quyết, cho phép 11/10/2026): tìm rộng → `Agent` Explore + `model: "haiku"`; sửa cơ học theo kế
-  hoạch hoặc viết tệp dài máy móc (LaTeX, bảng, dữ liệu) → `model: "sonnet"`, phiên chính vẫn rà diff; dưới ~5 lượt
-  gọi → tự làm; cần nghĩ sâu → đề nghị nâng `xhigh`. Brief giao subagent luôn dặn: cha không thấy transcript của
-  con — trả kết quả kèm bằng chứng (tệp:dòng, lệnh, số liệu) trong câu trả lời cuối; thao tác bị từ chối thì không
-  thử lại, nêu giới hạn.
+- **Model** (agent tự quyết, cho phép 11/10/2026): dò / đọc nhiều tệp → `Agent` `quet-ma` (Haiku); code theo kế
+  hoạch, test, vẽ hình, tệp dài máy móc → `tho-code` (Sonnet), phiên chính vẫn rà diff; review độc lập → `tham-dinh`
+  (Opus); dưới ~5 lượt gọi → tự làm; cần nghĩ sâu → đề nghị nâng `xhigh`. Brief giao subagent luôn dặn: cha không
+  thấy transcript của con — trả kết quả kèm bằng chứng (tệp:dòng, lệnh, số liệu) trong câu trả lời cuối; thao tác bị
+  từ chối thì không thử lại, nêu giới hạn.
 - **Skill:** `superpowers` + `ponytail` bắt buộc khi làm dự án (luật «1%»); skill khác chỉ khi khớp việc theo
   `~/.claude/harness/DINH-TUYEN.md` (`AGENTS.md` trước). Gọi bằng `Skill` thật, tên lấy từ danh sách của phiên; nói đã
   dùng mà không gọi là báo cáo sai (§8). Trước khi gọi Skill / plugin / MCP / subagent:

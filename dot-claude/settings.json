@@ -169,6 +169,12 @@
       "**Org-specific CLIs**: None configured"
     ]
   },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "includeCoAuthoredBy": false,
   "outputStyle": "Concise",
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",

@@ -18,6 +18,7 @@ function Noi($duong, $dich) {
 Write-Host "1. Junction"
 Noi "$ClaudeDir\harness" $Repo
 Noi "$HopDong\.claude\rules" "$Repo\codevstdio\.claude\rules"
+Noi "$ClaudeDir\agents" "$Repo\dot-claude\agents"
 
 Write-Host "2. Hợp đồng CLAUDE.md"
 if (Test-Path "$HopDong\CLAUDE.md") { Write-Host "  bỏ qua (đã có)" }

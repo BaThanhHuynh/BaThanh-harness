@@ -24,9 +24,10 @@ Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và c
 
 | Loại việc | Làm ở đâu | Vì sao |
 | --- | --- | --- |
-| Quyết định, thiết kế, gỡ lỗi khó, viết báo cáo | Phiên chính (Opus, effort `high`) | Cần toàn bộ ngữ cảnh và suy luận mạnh |
-| Tìm rộng / đọc nhiều tệp để rút một kết luận | `Agent` · `subagent_type: "Explore"` · `model: "haiku"` | Tệp đọc nằm trong ngữ cảnh của subagent; phiên chính chỉ nhận kết luận + `tệp:dòng` |
-| Sửa cơ học nhiều tệp theo kế hoạch đã rõ | `Agent` · `model: "sonnet"` + phạm vi «Sẽ sửa» | Rẻ hơn Opus; phiên chính vẫn rà diff (§6) |
+| Lên kế hoạch, quyết định, thiết kế, gỡ lỗi khó, viết báo cáo | Phiên chính (Opus, effort `high`) | Cần toàn bộ ngữ cảnh và suy luận mạnh |
+| Dò / đọc nhiều tệp, quét codebase, log để rút một kết luận | `Agent` · `subagent_type: "quet-ma"` (Haiku, chỉ đọc) | Tệp đọc nằm trong ngữ cảnh của subagent; phiên chính chỉ nhận kết luận + `tệp:dòng`. Harness nhắc sau 10 lượt đọc liền |
+| Code theo kế hoạch đã rõ, test, vẽ hình, thao tác tệp, tệp dài máy móc | `Agent` · `subagent_type: "tho-code"` (Sonnet) + phạm vi «Sẽ sửa» | Rẻ hơn Opus; phiên chính vẫn rà diff (§6) |
+| Review diff độc lập, soi kế hoạch, nguyên nhân gốc khi phiên chính chạy model rẻ | `Agent` · `subagent_type: "tham-dinh"` (Opus, chỉ đọc) | Mắt thứ hai không mang định kiến của người viết |
 | Việc dưới ~5 lượt gọi | Tự làm | Subagent khởi động lạnh với ~sàn ngữ cảnh, không rẻ hơn |
 | Gỡ lỗi nhiều tầng, thiết kế, số liệu bài báo | Một dòng đề nghị người dùng nâng `xhigh` | Phiên không tự đổi effort của chính nó |
 
@@ -36,7 +37,7 @@ Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và c
 | --- | --- | --- |
 | PLAN — yêu cầu mơ hồ, tính năng mới | `superpowers:brainstorming` | — |
 | PLAN — việc nhiều bước, yêu cầu đã rõ | `superpowers:writing-plans` | — |
-| IMPLEMENT — thực thi kế hoạch đã viết | `superpowers:executing-plans` / `superpowers:subagent-driven-development` | `Agent` + `model: "sonnet"` |
+| IMPLEMENT — thực thi kế hoạch đã viết | `superpowers:executing-plans` / `superpowers:subagent-driven-development` | `Agent` `tho-code` |
 | IMPLEMENT — mọi thay đổi hành vi | `superpowers:test-driven-development` (test = kiểm nhỏ nhất, ponytail) | — |
 | VERIFY / FAIL — lỗi, test hỏng, hành vi lạ — **trước khi sửa** | `superpowers:systematic-debugging` | — |
 | VERIFY — trước khi báo xong | `superpowers:verification-before-completion` | — |
