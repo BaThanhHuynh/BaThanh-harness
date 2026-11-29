@@ -4,8 +4,11 @@
 nhớ gì giữa các phiên và tốn bao nhiêu. Repo này là lớp vỏ đó, viết cho Claude Code và dùng hằng ngày trên các dự án
 thật của tác giả.
 
-- **Một tệp Python duy nhất** (`harness.py`, ~950 dòng), chỉ dùng thư viện chuẩn, không phụ thuộc ngoài.
-- **Gắn vào Claude Code qua hook** (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`).
+- **Một tệp Python duy nhất** (`harness.py`, ~2.000 dòng kể cả tự kiểm), chỉ dùng thư viện chuẩn, không phụ thuộc ngoài.
+- **Gắn vào Claude Code qua hook** (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `PreCompact`).
+- **Skill theo nhu cầu:** cài hàng trăm skill mà ngữ cảnh không phình — kho ngoài danh sách tự nạp, tự tìm trên
+  GitHub/web khi cần, bật riêng từng dự án.
+- **Khôn lên theo tuần:** harness tự ghi lại chỗ agent vấp; duyệt tuần bằng `task-observer` sửa skill gốc trong repo.
 - **Hợp đồng bằng văn bản** (`workspace/CLAUDE.md` lõi ≤ 5 KB + 2 rule nạp theo `paths:` trong `workspace/.claude/rules/` + §16 ở `docs/huong-dan/`) nói agent *phải* làm gì;
   harness **cưỡng chế** những điều văn bản không tự làm được.
 - **Fail-open:** lỗi nội bộ của hook được ghi vào log và thoát mã 0. Harness hỏng không bao giờ làm hỏng phiên làm việc.
@@ -29,15 +32,46 @@ Ngoài chi phí còn ba rủi ro: agent **quên** việc dở giữa các phiên
 
 | Tầng | Harness làm gì | Cơ chế |
 | --- | --- | --- |
-| 1. Hướng dẫn | Nạp hợp đồng + bản nhắc rút gọn đầu phiên, bảng «việc X → skill nào» | `SessionStart` chèn ngữ cảnh, chỉ khi hợp đồng chưa tự nạp |
+| 1. Hướng dẫn | Nạp hợp đồng + bản nhắc rút gọn đầu phiên, bảng «việc X → skill nào»; gợi ý skill/plugin đang tắt khi câu hỏi khớp mạnh | `SessionStart` chèn ngữ cảnh, chỉ khi hợp đồng chưa tự nạp; `UserPromptSubmit` im lặng mặc định, ≤ 2 dòng |
 | 2. Cảm biến | Sau mỗi lần ghi tệp: biên dịch `.py`, parse `.json`/`.ipynb` (bắt cả BOM) | `PostToolUse` trả lỗi thẳng về agent |
 | 3. Vòng lặp | Dây ngắt: 5 lượt gọi giống hệt liền nhau (kể cả thành công), cùng một lệnh hỏng ≥ 2 lần, mốc 60/120/200 lượt gọi, ngữ cảnh 150K, sang tệp thứ 13 | Nhắc mềm; ngữ cảnh vượt 170K → hộp duyệt cho người dùng; trước khi nén ghi trạng thái, sau nén chèn lại |
-| 4. Bộ nhớ | Đầu phiên chèn mục «Tiếp theo» của `trang_thai.md` + tóm tắt phiên trước; cuối phiên đòi ghi bàn giao | `SessionStart` + `Stop` giữ lượt một lần; lệnh `tim` tra xuyên dự án |
+| 4. Bộ nhớ | Đầu phiên chèn mục «Tiếp theo» của `trang_thai.md` (nhắc nếu thiếu `tệp:dòng`) + tóm tắt phiên trước; cuối phiên nhắc ghi bàn giao; dây ngắt → quan sát cho `task-observer` | `SessionStart` + `Stop`; lệnh `tim` tra xuyên dự án |
 | 5. Quyền | Lệnh phá huỷ → hỏi; sửa tệp bí mật → chặn; đọc trọn tệp > 200 KB → chặn | `PreToolUse` + `permissions.deny`/`ask` native làm lớp chắn thứ hai |
 | 6. Quan sát | Vết từng lượt gọi, tổng kết token mỗi phiên | `vet/phien/*.jsonl`, `vet/tong-ket/*.json`, lệnh `bao-cao`, `do-ton` |
 
 Thêm một cổng quy trình: `Stop` giữ lượt lại (mỗi đợt một lần) nếu đã sửa tệp mà chưa chạy bước kiểm chứng. Cổng «gọi
-skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026 (lý do ở `docs/van-hanh.md`).
+skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026; từ 30/11 hai plugin `superpowers`, `ponytail` tắt hẳn,
+skill dùng thật của chúng chuyển vào tầng lõi (lý do ở `docs/van-hanh.md`).
+
+## Skill, plugin theo nhu cầu
+
+Claude Code nạp **tên + mô tả của mọi skill đang cài** vào mọi lượt gọi, trong ngân sách cửa sổ × 4 ký tự × 1%
+(cửa sổ 1M → 40.000 ký tự; 200K → 8.000); vượt thì mô tả bị cắt và agent chọn skill kém. Nên skill chia 3 tầng:
+
+| Tầng | Ở đâu | Tốn ngữ cảnh |
+| --- | --- | --- |
+| Lõi (~17 skill dùng thật) | `~/.claude/skills`, danh sách `claude-home/skill-loi.txt` | luôn nạp |
+| Kho (không giới hạn) | `~/.claude/kho-skill/` + `CHI_MUC.tsv` (tên, mô tả ≤ 160 ký tự) | 0 — chỉ tra |
+| Dự án | `<repo>/.claude/skills/` (junction tới kho), ghim commit ở `<repo>/.claude/skill-dung.txt` | chỉ skill đã chọn |
+
+Quy trình (skill `find-skills`): tra kho → thiếu thì agent tự tìm trên skills.sh / GitHub / web → hỏi người dùng một
+dòng → tải **đúng một thư mục skill**, ghim commit → soát mọi script → bật cho dự án. Không tải hàng loạt.
+
+Plugin theo cùng mô hình bằng cơ chế sẵn của Claude Code: cài mà tắt = 0 token, bật riêng dự án bằng
+`claude plugin enable <p> --scope project`, xem chi phí trước bằng `claude plugin details`. Plugin có hook chèn ngữ
+cảnh mỗi phiên mà chỉ cần skill của nó → chép skill vào kho thay vì bật plugin.
+
+Tra cứu: `harness.py tra` gộp skill + plugin kèm trạng thái. **Tệp và mã không lập chỉ mục** — `Glob`/`Grep` đã
+nhanh và không bao giờ cũ; tra định nghĩa / tham chiếu dùng plugin LSP theo dự án (`pyright-lsp` cho repo Python, kèm
+`pyrightconfig.json` trỏ `.venv`).
+
+## Vòng tự nâng cấp
+
+1. Hook `Stop` ghi mỗi loại dây ngắt (phiên quá dài, đọc lại, dò lan man…) thành một observation trong
+   `~/.claude/skill-observations/` (ở máy, không vào git — có chuyện dự án); lặp lại thì cộng dồn vào cùng mục.
+2. Skill `ghi-bai-hoc` ghi thêm khi lỗi nằm ở một skill hoặc người dùng sửa cách làm.
+3. Đầu phiên nhắc gõ `/task-observer` khi có quan sát mở và lần duyệt cuối ≥ 7 ngày.
+4. Duyệt tuần sửa skill / luật trong repo này rồi commit → máy khác `git pull` là có bản đã khôn lên.
 
 ## Quyết định thiết kế đáng chú ý
 
@@ -49,6 +83,11 @@ skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026 (l�
   Nên ở mốc 170K token (trước khi tự nén ở 200K), quyết định được đưa cho người dùng — người nhìn thấy chi phí.
 - **Hai lớp quyền.** Cổng regex trong hook có thể sót lệnh ngụy trang, nên các quy tắc quan trọng được lặp lại trong
   hệ thống quyền native của Claude Code — lớp này vẫn chắn khi hook lỗi.
+- **Phiên ngắn rẻ hơn phiên dài.** Mỗi lượt gọi gửi lại cả ngữ cảnh, nên autocompact để 200K (không 400K) và mốc 170K
+  đề nghị bàn giao; bàn giao ghi `tệp:dòng` + lệnh kiểm để phiên mới khỏi dò lại. Đo 30/11 ở CredX: phần nạp sẵn của
+  phiên mới 37K → 33,9K token sau khi tắt hai plugin chèn ngữ cảnh.
+- **`CLAUDE.md` ở thư mục dự án là bản chép, không `@import`.** Import ngoài dự án chỉ nạp khi từng dự án đã bấm duyệt
+  (thử 30/11 bằng `claude -p`: không nạp). Bản chép lệch bản trong repo → cảnh báo đầu phiên.
 
 ## Cấu trúc repo
 
@@ -99,14 +138,17 @@ git clone https://github.com/BaThanhHuynh/BaThanh-harness.git D:\codevstdio\BaTh
 powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.ps1
 ```
 
-`cai-dat.ps1` (chạy lại vô hại; thứ đã có thì bỏ qua) làm: junction `~/.claude/harness` và
-`D:\codevstdio\.claude\rules`, chép `CLAUDE.md`, bật git hook, chép skill tự cài, chép `settings.json`
-(đổi đường dẫn sang HOME máy mới), rồi tự kiểm. Còn làm tay:
+`cai-dat.ps1` (chạy lại vô hại; thứ đã có thì bỏ qua) làm: junction `~/.claude/harness`, `~/.claude/agents` và
+`D:\codevstdio\.claude\rules`, chép `CLAUDE.md`, bật git hook, nối skill tự viết, tải skill lõi từ GitHub theo commit
+đã ghim (`skill dong-bo --loi`), chép `settings.json` (đổi đường dẫn sang HOME máy mới), rồi tự kiểm. Còn làm tay:
 
 - `settings.json` đã có sẵn → gộp tay khối `hooks`/`permissions` từ `claude-home/settings.json`.
 - Plugin: chạy trong Claude Code các lệnh `/plugin marketplace add …` và `/plugin install …` mà script in ra.
 - MCP: thêm bằng `claude mcp add` theo `claude-home/mcp-servers.json`, điền lại các giá trị `<dien-tay>`.
 - Mod: chép `claude-home/dev-mods/*` vào `~/.claude/dev-mods/<id>/` nếu cần.
+- Mỗi dự án đã clone: `python ~/.claude/harness/harness.py skill dong-bo` (skill trong `.claude/skill-dung.txt`).
+- LSP cho repo Python: `npm install -g pyright` rồi `claude plugin install pyright-lsp@claude-plugins-official`, tắt cấp
+  user, bật `--scope project` ở từng repo (danh sách bật nằm trong `<repo>/.claude/settings.json`).
 
 ## Lệnh chạy tay
 
@@ -118,11 +160,11 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 | `harness.py tim <từ khoá…>` | Tra xuyên mọi dự án trong `docs/knowledge/` và tổng kết phiên |
 | `harness.py quet` | Quét skill/plugin đang cài, sinh `docs/inventory.md` |
 | `harness.py tu-kiem-bat-buoc` | Tự kiểm các cổng bắt buộc |
-| `harness.py skill tim <từ khoá…>` | Tra kho skill `~/.claude/kho-skill/` (chỉ tên + mô tả ≤160 ký tự) |
-| `harness.py skill tai <github-url>` | Tải đúng một thư mục skill về kho, ghim commit, in dòng cần soát |
-| `harness.py skill bat\|tat <tên…>` | Bật/tắt skill cho dự án (junction + `.claude/skill-dung.txt`) |
-| `harness.py skill dong-bo` | Máy mới: tải lại đúng commit trong `skill-dung.txt` rồi bật |
 | `harness.py tra <từ khoá…>` | Tra gộp skill (đang nạp + kho) và plugin (mọi chợ) kèm trạng thái; `--thong-ke`: tỷ lệ gợi ý trúng |
+| `harness.py skill tim <từ khoá…>` | Tra kho skill `~/.claude/kho-skill/` (chỉ tên + mô tả ≤160 ký tự) |
+| `harness.py skill tai <github-url \| thư mục> [--url=…]` | Lấy đúng một thư mục skill về kho, ghim commit, in dòng cần soát; thư mục trên máy (vd. cache plugin) thì chép, `--url` ghi nguồn GitHub |
+| `harness.py skill bat\|tat <tên…> [--loi]` | Bật/tắt skill cho dự án (junction + `.claude/skill-dung.txt`); `--loi`: tầng lõi |
+| `harness.py skill dong-bo [--loi]` | Máy mới: tải lại đúng commit đã ghim rồi bật |
 | `harness.py skill ngan-sach` | Ước lượng ký tự danh sách skill nạp ở dự án so với ngân sách |
 
 ## Giới hạn đã biết
@@ -135,6 +177,11 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
   `permissions` native là lớp chắn thứ hai.
 - Chi phí chỉ đếm bằng token, không quy ra tiền (bảng giá thay đổi nên không ghi cứng).
 - Tệp ghi qua lệnh shell không được theo dõi như tệp ghi qua công cụ Edit/Write.
+- Gợi ý skill/plugin so khớp từ khoá: câu hỏi tiếng Việt chỉ khớp qua từ tiếng Anh / tên riêng trong câu (python,
+  vercel…). Tỷ lệ trúng đo bằng `tra --thong-ke`; thấp thì gỡ hook.
+- Ngân sách skill là ước lượng: không thấy skill claude.ai ngoài `~/.claude/skills/synced`, không biết cửa sổ của model.
+- `skill tai` / `dong-bo` từ GitHub và `cai-dat.ps1` trên máy sạch chưa chạy thử thật. Nguồn skill `ponytail` ghim
+  `HEAD` (cache plugin không có commit), máy khác sẽ lấy bản mới nhất.
 - Hợp đồng và luật viết bằng tiếng Việt.
 
 ## Tác giả
