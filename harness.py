@@ -14,6 +14,7 @@
   nb           chạy tay               liệt kê cell / in một cell của .ipynb (Read bỏ qua offset với notebook)
   tim          chạy tay               tra xuyên dự án trong <repo>/docs/knowledge/** và vet/tong-ket/
   quet-commit  githooks/pre-commit    diff đã stage có dạng bí mật -> exit 2 (chặn commit)
+  skill        chạy tay / find-skills kho skill theo nhu cầu: tim · tai <github-url> · bat/tat · dong-bo · ngan-sach
 
 Lỗi nội bộ của hook bị nuốt (ghi vet/loi.log) và thoát 0 — harness hỏng không được làm hỏng phiên.
 """
@@ -738,6 +739,18 @@ def ket_phien(truoc_nen=False):
             tk["so_tep_luc_nhac"] = len(tep)
             nhac_ds.append(f"[HARNESS §13] Phiên đã ghi {len(tep)} tệp. Trước khi đóng: có tri thức mới "
                            "(lỗi khó, cách làm chuẩn) cần ghi vào <repo>/AGENTS.md hoặc docs/knowledge/ không?")
+    # Dây ngắt mới từ lần Stop trước -> observation cho task-observer (vòng «khôn lên»: duyệt tuần sửa skill gốc).
+    tk["quan_sat_luc"] = cu.get("quan_sat_luc", 0)
+    if len(tk["day_ngat"]) > tk["quan_sat_luc"] and not sid.startswith("tu-kiem-"):
+        boi_canh = f"{Path(tk['cwd']).name}: {tk['prompt_cuoi'][:80]}"
+        try:
+            for k in tk["day_ngat"][tk["quan_sat_luc"]:]:
+                ghi_quan_sat_may(k, boi_canh)
+            tk["quan_sat_luc"] = len(tk["day_ngat"])
+        except OSError as e:  # log quan sát hỏng không được làm mất tổng kết / cổng xác minh
+            LOG_LOI.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_LOI.open("a", encoding="utf-8") as f:
+                f.write(f"{bay_gio()} quan-sat {e}\n")
     VET_TONG_KET.mkdir(parents=True, exist_ok=True)
     p_tk.write_text(json.dumps(tk, ensure_ascii=False, indent=1), encoding="utf-8")
     if chan:
@@ -833,7 +846,8 @@ def soat_plugin():
 
 
 def lech_ban_cai(chep, goc):
-    """Bản chép CLAUDE.md (D:\\codevstdio, do cai-dat.ps1 tạo) thiếu hoặc khác bản gốc trong repo -> câu cảnh báo."""
+    """Bản chép CLAUDE.md (D:\\codevstdio, do cai-dat.ps1 tạo) thiếu hoặc khác bản gốc trong repo -> câu cảnh báo.
+    Không thay bằng `@~/...`: import ngoài dự án chỉ nạp khi từng dự án đã duyệt (đo 30/11 bằng `claude -p`)."""
     if not Path(goc).is_file():
         return None
     if not Path(chep).is_file():
@@ -872,6 +886,13 @@ def bat_dau():
     lech = lech_ban_cai(HOP_DONG / "CLAUDE.md", GOC / "codevstdio" / "CLAUDE.md")
     if lech:
         dong.append(lech)
+    ns = ngan_sach_skill(goc_du_an(str(cwd)))
+    if ns > NGAN_SACH_SKILL:
+        dong.append(f"- ⚠️ Danh sách skill ~{ns:,} ký tự > ngân sách {NGAN_SACH_SKILL:,}: mô tả bị cắt, chọn skill kém. Đề nghị "
+                    "người dùng `harness.py skill tat <tên>` skill dự án ít dùng hoặc tắt plugin theo dự án.")
+    nhac = nhac_duyet_quan_sat()
+    if nhac:
+        dong.append(nhac)
     if not dong:
         return
     xuat({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(cat_dong(dong))}})
@@ -1506,12 +1527,315 @@ def tu_kiem_bat_buoc():
             git("add", ".")
             r = quet_c()
             assert r.returncode == 2 and b"lo.txt" in r.stderr and bi_mat.encode() not in r.stderr, (bi_mat, r)
+        # Kho skill: 1.000 skill trong kho không làm phình danh sách; bật/tắt chỉ đụng liên kết + skill-dung.txt.
+        cu_kho, cu_qs = KHO_SKILL, QUAN_SAT
+        globals()["KHO_SKILL"], globals()["QUAN_SAT"] = tam / "kho", tam / "qs"
+        try:
+            da = tam / "da"
+            da.mkdir()
+            ns0 = ngan_sach_skill(da)
+            for i in range(1000):
+                (tam / "kho" / f"s{i}").mkdir(parents=True)
+                (tam / "kho" / f"s{i}" / "SKILL.md").write_text(f"---\nname: s{i}\ndescription: Dùng khi việc {i}\n---\n",
+                                                                encoding="utf-8")
+            (tam / "kho" / "xuat-pdf").mkdir()
+            (tam / "kho" / "xuat-pdf" / "SKILL.md").write_text("---\nname: xuat-pdf\ndescription: Dùng khi xuất PDF\n---\n",
+                                                             encoding="utf-8")
+            assert len(chi_muc_skill()) == 1001 and ngan_sach_skill(da) == ns0, "kho làm phình danh sách skill"
+            assert tim_skill(["pdf"])[0].startswith("xuat-pdf\t"), tim_skill(["pdf"])
+            bat_skill("xuat-pdf", da)
+            assert (da / ".claude" / "skills" / "xuat-pdf" / "SKILL.md").is_file(), "bật mà không có liên kết"
+            assert ngan_sach_skill(da) == ns0 + len("xuat-pdf") + len("Dùng khi xuất PDF") + 4, "ngân sách đếm sai"
+            assert [d.split("\t")[0] for d in _dong_skill_dung(da)] == ["xuat-pdf"]
+            tat_skill("xuat-pdf", da)
+            assert not (da / ".claude" / "skills" / "xuat-pdf").exists() and _dong_skill_dung(da) == []
+            assert (tam / "kho" / "xuat-pdf" / "SKILL.md").is_file(), "tắt skill mà xoá luôn bản trong kho"
+            assert tach_url("https://github.com/a/b/tree/main/skills/x/SKILL.md") == ("https://github.com/a/b", "main",
+                                                                                     "skills/x")
+            assert tach_url("a/b") == ("https://github.com/a/b", "HEAD", ""), tach_url("a/b")
+            # task-observer: dây cùng loại -> một observation mở, lặp thì nối dòng; header đúng định dạng.
+            p1 = ghi_quan_sat_may("ngan-sach-60", "r: x")
+            p2 = ghi_quan_sat_may("ngan-sach-120", "r: y")
+            fm = doc_frontmatter(p1)
+            assert p1 == p2 and p1.name == "0001-may-ngan-sach.md" and fm["id"] == "1" and fm["status"] == "open", fm
+            assert p1.read_text(encoding="utf-8").count("\n- ") == 2, "lần lặp không được nối"
+            assert ghi_quan_sat_may("pham-vi", "r").name == "0002-may-pham-vi.md"
+            assert (tam / "qs" / "last-review-date.txt").read_text(encoding="utf-8") == "never\n"
+            assert "/task-observer" in (nhac_duyet_quan_sat() or ""), "có quan sát mở, chưa duyệt bao giờ mà không nhắc"
+            (tam / "qs" / "last-review-date.txt").write_text(bay_gio()[:10], encoding="utf-8")
+            assert nhac_duyet_quan_sat() is None, "vừa duyệt mà vẫn nhắc"
+        finally:
+            globals()["KHO_SKILL"], globals()["QUAN_SAT"] = cu_kho, cu_qs
         print("tự kiểm bắt buộc: đạt.")
     finally:
         tep_vet(sid).unlink(missing_ok=True)
         (VET_PHIEN / f"{sid}-cu.jsonl").unlink(missing_ok=True)
         shutil.rmtree(tam, ignore_errors=True)
         (VET_TONG_KET / f"{sid}.json").unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- kho skill theo nhu cầu + task-observer
+
+# Kho nằm ngoài mọi thư mục Claude Code tự quét -> skill trong kho tốn 0 token cho tới khi `skill bat` vào dự án.
+KHO_SKILL = Path(os.environ.get("HARNESS_KHO_SKILL") or CLAUDE_DIR / "kho-skill")
+TEP_SKILL_DUNG = Path(".claude") / "skill-dung.txt"  # trong repo dự án, có commit: «tên<TAB>url ghim commit»
+# Đọc từ claude.exe 30/11: ngân sách danh sách skill = cửa sổ × 4 ký tự × 1%, mô tả cắt ở 1.536. Cửa sổ 1M (máy này,
+# autocompact 400K) -> 40.000; model 200K -> 8.000 (30/11 đã ~22K: mô tả bị cắt nếu đổi sang model 200K).
+NGAN_SACH_SKILL = int(os.environ.get("SLASH_COMMAND_TOOL_CHAR_BUDGET") or 40_000)
+MO_TA_TOI_DA = 1_536
+# Workspace của task-observer (mặc định nó tự tìm ở user scope). Ở máy: repo harness public, quan sát có chuyện dự án.
+QUAN_SAT = Path(os.environ.get("HARNESS_QUAN_SAT") or CLAUDE_DIR / "skill-observations")
+NGAY_DUYET = 7
+MAU_SOAT_SKILL = re.compile(r"curl\s|wget\s|Invoke-WebRequest|\biwr\b|base64|\beval\b|\bexec\(|rm\s+-rf|Remove-Item|"
+                            r"\.env\b|api[_-]?key|password|\.ssh|powershell\s+-e", re.I)
+
+
+def _git(*ts, cwd=None):
+    import subprocess
+    return subprocess.run(["git", *ts], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                          check=True).stdout.strip()
+
+
+def _xoa_cay(p):
+    import shutil
+    def chmod_lai(f, duong, _):  # pack của git trên Windows là read-only
+        os.chmod(duong, 0o700)
+        f(duong)
+    shutil.rmtree(p, onexc=chmod_lai)
+
+
+def goc_du_an(cwd=None):
+    try:
+        return Path(_git("rev-parse", "--show-toplevel", cwd=cwd or os.getcwd()))
+    except Exception:
+        return Path(cwd or os.getcwd())
+
+
+def chi_muc_skill():
+    """Sinh <kho>/CHI_MUC.tsv: tên<TAB>mô tả ≤160<TAB>url. Đây là thứ duy nhất Claude đọc khi chọn skill."""
+    dong = []
+    for p in sorted(KHO_SKILL.glob("*/SKILL.md")):
+        mt = " ".join(doc_frontmatter(p).get("description", "").split())[:160].replace("\t", " ")
+        dong.append(f"{p.parent.name}\t{mt}\t{(doc_json(p.parent / '.nguon.json', {}) or {}).get('url', '')}")
+    KHO_SKILL.mkdir(parents=True, exist_ok=True)
+    (KHO_SKILL / "CHI_MUC.tsv").write_text("".join(d + "\n" for d in dong), encoding="utf-8")
+    return dong
+
+
+def tim_skill(tu_khoa, n=15):
+    ci = KHO_SKILL / "CHI_MUC.tsv"
+    dong = ci.read_text(encoding="utf-8").splitlines() if ci.exists() else chi_muc_skill()
+    tk = [t.lower() for t in tu_khoa]
+    diem = [(sum(d.lower().count(t) for t in tk) + 2 * sum(t in d.split("\t")[0].lower() for t in tk), d) for d in dong]
+    return [d for s, d in sorted(diem, key=lambda x: -x[0]) if s > 0][:n]
+
+
+def tach_url(url):
+    """github.com/o/r[/tree/<ref>/<đường>] | o/r[/<đường>] -> (repo, ref, đường).
+    ponytail: ref có «/» (nhánh feature/x) bị tách sai; khi cần thì ghim bằng commit."""
+    u = re.sub(r"^https?://", "", url.strip()).removeprefix("github.com/").rstrip("/")
+    phan = u.split("/")
+    if len(phan) < 2 or not all(phan[:2]):
+        raise SystemExit(f"url không hiểu: {url}")
+    con, ref = phan[2:], "HEAD"
+    if con[:1] in (["tree"], ["blob"]) and len(con) >= 2:
+        ref, con = con[1], con[2:]
+    if con[-1:] == ["SKILL.md"]:
+        con = con[:-1]
+    return f"https://github.com/{phan[0]}/{phan[1].removesuffix('.git')}", ref, "/".join(con)
+
+
+def tai_skill(url, ten=None, ghi_de=False):
+    """Tải đúng một thư mục skill (sparse, depth 1) về kho, ghim commit. In danh sách tệp + dòng cần soát."""
+    import shutil, tempfile
+    repo, ref, duong = tach_url(url)
+    tam = Path(tempfile.mkdtemp(prefix="tai_skill_"))
+    try:
+        _git("init", "-q", cwd=tam)
+        _git("remote", "add", "origin", repo, cwd=tam)
+        if duong:
+            _git("sparse-checkout", "set", duong, cwd=tam)
+        _git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref, cwd=tam)
+        _git("checkout", "-q", "FETCH_HEAD", cwd=tam)
+        commit = _git("rev-parse", "HEAD", cwd=tam)
+        nguon = tam / duong
+        fm = doc_frontmatter(nguon / "SKILL.md")
+        if not fm.get("description"):
+            raise SystemExit(f"không có SKILL.md (kèm description) ở {url}")
+        ten = ten or re.sub(r"[^a-z0-9_-]+", "-", (fm.get("name") or nguon.name).lower()).strip("-")
+        dich = KHO_SKILL / ten
+        if dich.exists():
+            if not ghi_de:
+                raise SystemExit(f"kho đã có «{ten}» — thêm --ghi-de hoặc --ten=<tên khác>")
+            _xoa_cay(dich)
+        shutil.copytree(nguon, dich, ignore=shutil.ignore_patterns(".git"))
+    finally:
+        _xoa_cay(tam)
+    url_ghim = f"{repo}/tree/{commit}" + (f"/{duong}" if duong else "")
+    (dich / ".nguon.json").write_text(json.dumps({"url": url_ghim, "ngay": bay_gio()}, ensure_ascii=False), encoding="utf-8")
+    chi_muc_skill()
+    print(f"đã tải «{ten}» -> {dich}\nnguồn ghim: {url_ghim}\nTệp (soát hết trước khi bật):")
+    canh = []
+    for p in sorted(dich.rglob("*")):
+        if p.is_file() and p.name != ".nguon.json":
+            print(f"  {p.relative_to(dich).as_posix()}  {p.stat().st_size} B")
+            for i, d in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if MAU_SOAT_SKILL.search(d):
+                    canh.append(f"  {p.relative_to(dich).as_posix()}:{i}: {d.strip()[:120]}")
+    print("Dòng cần soát:\n" + "\n".join(canh[:40]) if canh else "Dòng cần soát: (không)")
+    return ten
+
+
+def _dong_skill_dung(goc):
+    p = goc / TEP_SKILL_DUNG
+    return [d for d in p.read_text(encoding="utf-8").splitlines() if d.strip()] if p.exists() else []
+
+
+def _ghi_skill_dung(goc, dong):
+    p = goc / TEP_SKILL_DUNG
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("".join(d + "\n" for d in sorted(set(dong))), encoding="utf-8")
+
+
+def bat_skill(ten, goc):
+    """Nối <goc>/.claude/skills/<ten> -> kho (junction), ghi skill-dung.txt, giấu khỏi git bằng .git/info/exclude."""
+    nguon = KHO_SKILL / ten
+    if not (nguon / "SKILL.md").is_file():
+        raise SystemExit(f"kho chưa có «{ten}» — `skill tim` / `skill tai <url>` trước")
+    lien = goc / ".claude" / "skills" / ten
+    if not lien.exists():
+        lien.parent.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(nguon), str(lien))
+        else:
+            lien.symlink_to(nguon, target_is_directory=True)
+    url = (doc_json(nguon / ".nguon.json", {}) or {}).get("url", "")
+    _ghi_skill_dung(goc, [d for d in _dong_skill_dung(goc) if d.split("\t")[0] != ten] + [f"{ten}\t{url}"])
+    ex = goc / ".git" / "info" / "exclude"
+    if ex.parent.is_dir() and f"/.claude/skills/{ten}" not in (ex.read_text(encoding="utf-8") if ex.exists() else ""):
+        with ex.open("a", encoding="utf-8") as f:
+            f.write(f"\n/.claude/skills/{ten}\n")
+
+
+def tat_skill(ten, goc):
+    lien = goc / ".claude" / "skills" / ten
+    if lien.is_junction() or lien.is_symlink():
+        os.rmdir(lien) if lien.is_junction() else lien.unlink()  # chỉ gỡ liên kết, bản trong kho còn nguyên
+    elif lien.exists():
+        raise SystemExit(f"{lien} là thư mục thật, không phải liên kết tới kho — không đụng")
+    _ghi_skill_dung(goc, [d for d in _dong_skill_dung(goc) if d.split("\t")[0] != ten])
+
+
+def ngan_sach_skill(goc):
+    """Ước lượng ký tự danh sách skill Claude Code nạp ở cwd=goc: skill user + dự án + plugin bật.
+    Không thấy skill của claude.ai ngoài ~/.claude/skills/synced."""
+    s = CLAUDE_DIR / "skills"
+    tep = [*s.glob("*/SKILL.md"), *s.glob("synced/*/*/SKILL.md"), *(goc / ".claude" / "skills").glob("*/SKILL.md")]
+    bat = (doc_json(CLAUDE_DIR / "settings.json", {}) or {}).get("enabledPlugins", {})
+    for ten in ("settings.json", "settings.local.json"):
+        bat = {**bat, **((doc_json(goc / ".claude" / ten, {}) or {}).get("enabledPlugins", {}))}
+    cai = (doc_json(CLAUDE_DIR / "plugins" / "installed_plugins.json", {}) or {}).get("plugins", {})
+    for ten, on in bat.items():
+        for e in cai.get(ten, []) if on else []:
+            tep += Path(e.get("installPath", "")).glob("skills/*/SKILL.md")
+    tong = 0
+    for p in {q.resolve() for q in tep}:
+        fm = doc_frontmatter(p)
+        if fm.get("disable-model-invocation") != "true":
+            tong += len(fm.get("name") or p.parent.name) + min(len(fm.get("description", "")), MO_TA_TOI_DA) + 4
+    return tong
+
+
+def tao_workspace_quan_sat():
+    """Đúng lệnh «Workspace creation» của task-observer (references/observation-log.md), viết lại bằng Python."""
+    log = QUAN_SAT / "observation-log"
+    (log / "archive").mkdir(parents=True, exist_ok=True)
+    if not (QUAN_SAT / "last-review-date.txt").exists():
+        (QUAN_SAT / "last-review-date.txt").write_text("never\n", encoding="utf-8")
+    if not (QUAN_SAT / "cross-cutting-principles.md").exists():
+        (QUAN_SAT / "cross-cutting-principles.md").write_text(
+            "# Cross-Cutting Principles\n\nPrinciples that apply to all skills. Read as a mandatory checklist during\n"
+            "any skill creation or regeneration.\n\n---\n\n## Active Principles\n", encoding="utf-8")
+    return log
+
+
+def ghi_quan_sat_may(khoa, boi_canh):
+    """Dây ngắt bật -> một observation `open` mỗi loại dây; lặp lại thì nối một dòng (duyệt tuần thấy tần suất).
+    ponytail: id = lớn nhất + 1, không khoá — hai phiên Stop cùng lúc hiếm, trùng id thì task-observer tự báo."""
+    log = tao_workspace_quan_sat()
+    loai = re.sub(r"-\d+k?$", "", khoa)
+    dong = f"- {bay_gio()[:16]} · {khoa} · {boi_canh}\n"
+    for p in log.glob(f"[0-9][0-9][0-9][0-9]-may-{loai}.md"):
+        if doc_frontmatter(p).get("status", "open") == "open":
+            with p.open("a", encoding="utf-8") as f:
+                f.write(dong)
+            return p
+    san = log / "archive" / ".id-floor"
+    so = [int(p.name[:4]) for d in (log, log / "archive") for p in d.glob("[0-9][0-9][0-9][0-9]-*.md")]
+    i = max(so + [int(san.read_text().strip() or 0) if san.exists() else 0]) + 1
+    q = lambda s: json.dumps(s, ensure_ascii=False)  # chuỗi JSON = chuỗi YAML nháy kép hợp lệ
+    p = log / f"{i:04d}-may-{loai}.md"
+    p.write_text("\n".join([
+        "---", f"id: {i}", f"title: {q(f'Dây ngắt harness «{loai}» bật lặp lại — đổi skill/luật nào để khỏi chạm?')}",
+        "status: open", "type: internal", "skill: [harness]", "proposes_skill: []",
+        f"target_file: [{q(str(GOC / 'harness.py'))}]", 'siblings_checked: "none"', f"area: {q('dây ngắt ' + loai)}",
+        f"date: {bay_gio()[:10]}", f"session_context: {q(boi_canh)}", 'resolved: ""', 'resolution: ""',
+        'commands_verified: "none"', "---", "",
+        f"Tín hiệu máy do hook `ket-phien` ghi: dây ngắt «{loai}» (VAN-HANH.md) bật. Mỗi dòng dưới là một lần.",
+        "Khi duyệt: tìm cách làm chung khiến dây bật (đọc lại, phiên dài, giao việc) và sửa skill/luật gốc.", "", dong]),
+        encoding="utf-8")
+    return p
+
+
+def nhac_duyet_quan_sat():
+    log = QUAN_SAT / "observation-log"
+    mo = [p for p in log.glob("[0-9]*.md") if doc_frontmatter(p).get("status", "open") == "open"] if log.is_dir() else []
+    if not mo:
+        return None
+    lr = (QUAN_SAT / "last-review-date.txt")
+    lr = lr.read_text(encoding="utf-8").strip() if lr.exists() else "never"
+    try:
+        if (datetime.now() - datetime.strptime(lr[:10], "%Y-%m-%d")).days < NGAY_DUYET:
+            return None
+    except ValueError:
+        pass
+    return (f"- task-observer: {len(mo)} quan sát đang mở, lần duyệt cuối: {lr}. Cuối câu trả lời đầu tiên, nhắc người "
+            "dùng một dòng: gõ `/task-observer` để duyệt tuần (nâng cấp skill trong repo harness rồi commit).")
+
+
+def skill():
+    """Chạy tay: harness.py skill tim <từ khoá…> | tai <url> [--ten=x] [--ghi-de] | bat <tên…> | tat <tên…>
+    | dong-bo | chi-muc | ngan-sach. Dự án = git toplevel của cwd."""
+    ts = sys.argv[2:]
+    lenh, tham = (ts[0] if ts else ""), [a for a in ts[1:] if not a.startswith("--")]
+    co = {a.split("=")[0]: a.partition("=")[2] for a in ts[1:] if a.startswith("--")}
+    goc = goc_du_an()
+    if lenh == "tim" and tham:
+        kq = tim_skill(tham)
+        dung = {d.split("\t")[0] for d in _dong_skill_dung(goc)}
+        print("\n".join(("* " if d.split("\t")[0] in dung else "  ") + " — ".join(d.split("\t")[:2]) for d in kq)
+              or "(kho không có — tìm trực tuyến theo skill find-skills)")
+    elif lenh == "tai" and tham:
+        tai_skill(tham[0], co.get("--ten") or None, "--ghi-de" in co)
+    elif lenh in ("bat", "tat") and tham:
+        for t in tham:
+            (bat_skill if lenh == "bat" else tat_skill)(t, goc)
+        print(f"{lenh} xong ở {goc}: {', '.join(tham)} — có hiệu lực từ phiên sau (hoặc /reload nếu bản Claude Code có).")
+    elif lenh == "dong-bo":
+        for d in _dong_skill_dung(goc):
+            ten, _, url = d.partition("\t")
+            if not (KHO_SKILL / ten / "SKILL.md").is_file() or \
+                    (doc_json(KHO_SKILL / ten / ".nguon.json", {}) or {}).get("url") != url:
+                tai_skill(url, ten, ghi_de=True)
+            bat_skill(ten, goc)
+        print(f"đồng bộ xong {len(_dong_skill_dung(goc))} skill ở {goc}")
+    elif lenh == "chi-muc":
+        print(f"{len(chi_muc_skill())} skill trong kho -> {KHO_SKILL / 'CHI_MUC.tsv'}")
+    elif lenh == "ngan-sach":
+        print(f"danh sách skill ở {goc}: ~{ngan_sach_skill(goc):,} / {NGAN_SACH_SKILL:,} ký tự")
+    else:
+        raise SystemExit(skill.__doc__)
 
 
 def nb():
@@ -1529,7 +1853,8 @@ def nb():
 
 LENH = {"bat-dau": bat_dau, "canh-cong": canh_cong, "sau-cong-cu": sau_cong_cu, "nb": nb,
         "ket-phien": ket_phien, "truoc-nen": lambda: ket_phien(truoc_nen=True), "quet": quet, "bao-cao": bao_cao, "do-cong": do_cong,
-        "chi-muc": chi_muc, "do-ton": do_ton, "tim": tim, "tu-kiem-bat-buoc": tu_kiem_bat_buoc, "quet-commit": quet_commit}
+        "chi-muc": chi_muc, "do-ton": do_ton, "tim": tim, "tu-kiem-bat-buoc": tu_kiem_bat_buoc, "quet-commit": quet_commit,
+        "skill": skill}
 
 
 def main():
@@ -1544,7 +1869,7 @@ def main():
     try:
         ham()
     except Exception:
-        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc, nb):
+        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc, nb, skill):
             raise
         import traceback  # chỉ nhánh lỗi cần; nạp ở đầu tệp thì hook nào cũng trả ~95 ms
         LOG_LOI.parent.mkdir(parents=True, exist_ok=True)

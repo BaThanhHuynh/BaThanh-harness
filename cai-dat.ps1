@@ -21,6 +21,8 @@ Noi "$HopDong\.claude\rules" "$Repo\codevstdio\.claude\rules"
 Noi "$ClaudeDir\agents" "$Repo\dot-claude\agents"
 
 Write-Host "2. Hợp đồng CLAUDE.md"
+# Bản chép, không dùng `@~/...`: import ngoài dự án chỉ nạp khi từng dự án đã duyệt (30/11: 10/13 chưa, -p không nạp).
+# Nguồn là bản trong repo; bản chép lệch thì harness.py bat-dau cảnh báo đầu phiên.
 if (Test-Path "$HopDong\CLAUDE.md") { Write-Host "  bỏ qua (đã có)" }
 else { Copy-Item "$Repo\codevstdio\CLAUDE.md" "$HopDong\CLAUDE.md"; Write-Host "  chép xong" }
 

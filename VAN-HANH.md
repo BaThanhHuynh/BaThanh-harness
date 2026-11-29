@@ -149,6 +149,23 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
   duyệt tích hợp của app. Cài lại: `cmd /c npx -y @playwright/mcp@latest --output-dir C:/Users/dell/AppData/Local/Temp/playwright-mcp`
   (cờ `--output-dir` để ảnh chụp khỏi rơi vào repo); MCP chỉ nạp ở phiên mới.
 
+## Skill theo nhu cầu và vòng tự nâng cấp (30/11/2026)
+
+- **Ngân sách danh sách skill** (đọc từ `claude.exe` 2.1.x): cửa sổ × 4 ký tự × 1% — 1M → 40.000, 200K → 8.000; mỗi mô
+  tả cắt ở 1.536 ký tự; vượt thì Claude Code cắt mô tả (chỉnh: `skillListingBudgetFraction`, `skillListingMaxDescChars`
+  trong settings, hoặc env `SLASH_COMMAND_TOOL_CHAR_BUDGET`). Đo 30/11: đang nạp ~22K ký tự.
+- **3 tầng:** lõi `~/.claude/skills` (junction vào `dot-claude/skills/`) · kho `~/.claude/kho-skill/` (ngoài thư mục tự
+  quét, 0 token, `CHI_MUC.tsv`) · dự án `<repo>/.claude/skills/<tên>` (junction tới kho, giấu bằng `.git/info/exclude`,
+  danh sách ghim commit ở `<repo>/.claude/skill-dung.txt` — commit tệp này để máy khác `skill dong-bo`).
+- Không tải hàng loạt: skill `find-skills` tra kho → tự tìm GitHub/skills.sh/web → hỏi một dòng → `skill tai` → soát →
+  `skill bat`. `bat-dau` cảnh báo khi danh sách skill vượt ngân sách.
+- **task-observer** (giữ `disable-model-invocation: true`, SKILL.md 46 KB chỉ nạp khi duyệt): workspace
+  `~/.claude/skill-observations/` (ở máy — repo public). Hook `ket-phien` ghi mỗi loại dây ngắt thành một observation
+  `NNNN-may-<loại>.md`, lặp thì nối dòng; `ghi-bai-hoc` ghi observation khi lỗi nằm ở skill. `bat-dau` nhắc
+  `/task-observer` khi có quan sát mở và lần duyệt cuối ≥ 7 ngày; duyệt xong sửa skill trong repo rồi commit.
+- `D:\codevstdio\CLAUDE.md` vẫn là **bản chép**: thử `@~/.claude/harness/codevstdio/CLAUDE.md` ngày 30/11 thì `claude -p`
+  ở repo ITS không nạp (import ngoài dự án cần mỗi dự án duyệt; 10/13 dự án chưa duyệt).
+
 ## Vận hành
 
 - Xem các phiên gần đây: `python ~/.claude/harness/harness.py bao-cao [số phiên]`

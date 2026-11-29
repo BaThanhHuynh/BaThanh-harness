@@ -101,6 +101,11 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 | `harness.py tim <từ khoá…>` | Tra xuyên mọi dự án trong `docs/knowledge/` và tổng kết phiên |
 | `harness.py quet` | Quét skill/plugin đang cài, sinh `INVENTORY.md` |
 | `harness.py tu-kiem-bat-buoc` | Tự kiểm các cổng bắt buộc |
+| `harness.py skill tim <từ khoá…>` | Tra kho skill `~/.claude/kho-skill/` (chỉ tên + mô tả ≤160 ký tự) |
+| `harness.py skill tai <github-url>` | Tải đúng một thư mục skill về kho, ghim commit, in dòng cần soát |
+| `harness.py skill bat\|tat <tên…>` | Bật/tắt skill cho dự án (junction + `.claude/skill-dung.txt`) |
+| `harness.py skill dong-bo` | Máy mới: tải lại đúng commit trong `skill-dung.txt` rồi bật |
+| `harness.py skill ngan-sach` | Ước lượng ký tự danh sách skill nạp ở dự án so với ngân sách |
 
 ## Giới hạn đã biết
 

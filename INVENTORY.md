@@ -1,19 +1,19 @@
 # INVENTORY — những gì harness đang có
 
-> Sinh tự động bởi `python ~/.claude/harness/harness.py quet` lúc 2026-11-15T11:38:56. **Đừng sửa tay.**
+> Sinh tự động bởi `python ~/.claude/harness/harness.py quet` lúc 2026-11-30T00:44:10. **Đừng sửa tay.**
 > Dùng để TRA CỨU «tổng thể có gì». Chọn công cụ theo loại việc: `DINH-TUYEN.md`.
 > Tên để gọi luôn lấy từ danh sách của phiên hiện tại — skill của plugin «tắt» không gọi được.
 
 | Nguồn | Trạng thái | Skill | Lệnh | Agent |
 | --- | --- | ---: | ---: | ---: |
 | caveman@caveman c72984e4392c | tắt | 20 | 5 | 3 |
-| claude-mem@thedotmack 15.18.3 | tắt | 30 | 0 | 0 |
-| mattpocock-skills@claude-plugins-official 1.3.1 | bật | 0 | 0 | 0 |
+| claude-mem@thedotmack 17.0.2 | tắt | 30 | 0 | 0 |
+| mattpocock-skills@claude-plugins-official 1.3.1 | tắt | 0 | 0 | 0 |
 | ponytail@ponytail 4.9.0 | bật | 6 | 0 | 0 |
 | superpowers@claude-plugins-official 7.0.2 | bật | 15 | 0 | 0 |
-| ~/.claude (người dùng) | bật | 2 | 0 | 0 |
+| ~/.claude (người dùng) | bật | 5 | 0 | 3 |
 
-**Tổng: 81 mục.**
+**Tổng: 87 mục.**
 
 ## ponytail@ponytail 4.9.0 — bật
 
@@ -48,7 +48,16 @@
 
 ## ~/.claude (người dùng) — bật
 
-### Skill (2)
+### Skill (5)
 
-- `find-skills` — Helps users discover and install agent skills when they ask questions like "how do I do X", "find a skill for X", "is there a skill that can...", or express int
+- `ban-giao-phien` — Dùng khi phiên quá 60 lượt gọi hoặc ngữ cảnh gần 170K token, hoặc người dùng nói «bàn giao», «mở phiên mới». Ghi nhật ký + trang_thai.md rồi đưa câu lệnh dán sẵ
+- `find-skills` — Dùng khi việc đang làm cần một năng lực chuyên biệt chưa có skill, người dùng hỏi «có skill nào cho X», hoặc bắt đầu dự án mới cần chọn skill. Tra kho trên máy 
+- `ghi-bai-hoc` — Dùng khi vừa vấp rồi sửa được một lỗi, hook nhắc §13, hoặc người dùng bảo «ghi lại». Ghi đúng chỗ, đúng khuôn ngay khi xong việc thay vì đợi cuối phiên.
 - `task-observer` — Monitors task execution for skill improvement opportunities: logs patterns, user corrections and methodology worth preserving to the workspace, turns them into 
+- `xuat-tai-lieu` — Dùng khi cần xuất .docx ra PDF hoặc đọc chữ trong .docx. Chạy `xuat_tai_lieu.py pdf|chu` thay vì tự viết lại script PowerShell/Word COM mỗi lần.
+
+### Agent (3)
+
+- `quet-ma` — Đọc, tìm, quét codebase / log / tài liệu để rút một kết luận — chỉ đọc, chạy Haiku. Dùng khi việc dò cần nhiều lượt Read/Grep/Bash; phiên chính chỉ nhận kết luậ
+- `tham-dinh` — Thẩm định độc lập — review diff, soi kế hoạch, tìm nguyên nhân gốc lỗi nhiều tầng — chỉ đọc, chạy Opus. Dùng khi cần mắt thứ hai không mang định kiến của phiên 
+- `tho-code` — Viết / sửa mã theo kế hoạch đã rõ, viết test, vẽ hình (matplotlib, TikZ), thao tác tệp, sinh tệp dài máy móc (bảng, dữ liệu, LaTeX) — chạy Sonnet. Brief phải nê

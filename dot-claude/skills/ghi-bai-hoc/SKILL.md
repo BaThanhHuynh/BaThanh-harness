@@ -20,6 +20,10 @@ Ghi ngay khi xong việc đáng ghi — ngữ cảnh có thể mất bất cứ 
 - Diễn biến phiên → `docs/knowledge/nhat_ky/<YYYY-MM-DD>.md` (chỉ thêm, trần 200 dòng/tệp; quá 20 tệp thì chuyển tệp
   cũ hơn 30 ngày sang `nhat_ky/luu/` sau khi rút phần còn dùng lên `AGENTS.md` / `docs/knowledge/`).
 - Trạng thái «xong / còn» → **một** tệp `docs/knowledge/trang_thai.md` (ghi đè cuối phiên; con trỏ + tình trạng, không chép số liệu).
+- Lỗi nằm ở **một skill** (skill chạy sai, thiếu bước, người dùng sửa cách skill làm) hoặc việc lặp lại đáng thành
+  skill → một observation `open` trong `~/.claude/skill-observations/observation-log/` (khuôn: tệp `*-may-*.md` do
+  hook ghi; trường đủ: `~/.claude/skills/task-observer/references/observation-log.md` «Frontmatter fields»). Người
+  dùng duyệt tuần bằng `/task-observer` → skill trong repo harness được nâng cấp.
 - Quyết định lâu dài → `docs/knowledge/quyet_dinh/<YYYY-MM-DD>-<chu-de>.md`, dòng đầu `Trạng thái: đề xuất | đã làm |
   bác bỏ — <lý do>`; mục Vấn đề · Quyết định · Phương án đã cân nhắc · Hệ quả.
 
