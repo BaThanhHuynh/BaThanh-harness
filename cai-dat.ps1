@@ -38,9 +38,11 @@ foreach ($d in Get-ChildItem "$HopDong\repo" -Directory -ErrorAction SilentlyCon
 
 Write-Host "4. Skill tự cài"
 New-Item -ItemType Directory -Force "$ClaudeDir\skills" | Out-Null
-foreach ($s in Get-ChildItem "$Repo\dot-claude\skills" -Directory) {
-    if (Test-Path "$ClaudeDir\skills\$($s.Name)") { Write-Host "  bỏ qua (đã có): $($s.Name)" }
-    else { Copy-Item $s.FullName "$ClaudeDir\skills" -Recurse; Write-Host "  chép: $($s.Name)" }
+foreach ($s in Get-ChildItem "$Repo\dot-claude\skills" -Directory | Where-Object { $_.Name -notlike "_*" }) {
+    $dich = "$ClaudeDir\skills\$($s.Name)"
+    if ((Test-Path $dich) -and -not ((Get-Item $dich).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Write-Host "  bản chép cũ: xoá tay rồi chạy lại để nối: $dich"
+    } else { Noi $dich $s.FullName }
 }
 
 Write-Host "5. settings.json"

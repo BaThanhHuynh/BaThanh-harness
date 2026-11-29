@@ -62,7 +62,7 @@ codevstdio/CLAUDE.md        hợp đồng 16 mục (bản chép)
 codevstdio/.claude/rules/   15 luật chi tiết (§16 ở docs/, không tự nạp): vòng đời tác vụ, ngắt mạch, quyền, bí mật, ngân sách ngữ cảnh…
 dot-claude/settings.json    cấu hình Claude Code: đăng ký hook, quyền, biến môi trường (bản chép)
 dot-claude/agents/          3 subagent ghim model: quet-ma (Haiku), tho-code (Sonnet), tham-dinh (Opus) — nối vào ~/.claude/agents
-dot-claude/skills/          skill tự cài (bỏ skills/synced — Anthropic tự đồng bộ theo tài khoản)
+dot-claude/skills/          skill chung, mỗi skill một junction vào ~/.claude/skills (`_TEMPLATE` là mẫu, không cài; bỏ skills/synced — Anthropic tự đồng bộ)
 dot-claude/plugins/         danh sách plugin + marketplace đã cài, để cài lại
 dot-claude/dev-mods/        mod Claude Code tự viết
 dot-claude/mcp-servers.json máy chủ MCP theo dự án, trích từ ~/.claude.json, đã che env/headers

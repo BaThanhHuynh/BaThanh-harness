@@ -1320,6 +1320,10 @@ def tu_kiem_bat_buoc():
         assert "thiếu" in (lech_ban_cai(tam / "khong.md", c2) or ""), "thiếu bản chép mà không cảnh báo"
         assert muc_tiep_theo("# T\nđầu\n## Việc tiếp theo\n- b\n### con\n- c\n## Khác\n- d") == ("- b\n### con\n- c", True)
         assert muc_tiep_theo("# T\n" + "x" * 3000) == (("# T\n" + "x" * 3000)[:1500], False), "thiếu mục thì phải lấy 1,5 KB đầu"
+        # Skill chung trong repo: description theo công thức «Dùng khi …», ≤ 300 ký tự.
+        for ten in ("ghi-bai-hoc", "ban-giao-phien", "xuat-tai-lieu"):
+            mt = doc_frontmatter(GOC / "dot-claude" / "skills" / ten / "SKILL.md").get("description", "")
+            assert mt.startswith("Dùng khi") and len(mt) <= 300, (ten, len(mt))
         kn = tam / "r" / "docs" / "knowledge"
         kn.mkdir(parents=True)
         (kn / "trang_thai.md").write_text("# T\n## Next\n- viec A\n" + "y\n" * 4000, encoding="utf-8")

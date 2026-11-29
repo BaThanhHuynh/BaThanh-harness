@@ -5,12 +5,14 @@ cp /d/codevstdio/CLAUDE.md codevstdio/CLAUDE.md
 cp "$HOME/.claude/settings.json" dot-claude/settings.json
 
 # Skill tự cài (bỏ skills/synced: Anthropic tự đồng bộ theo tài khoản), mod tự viết, danh sách plugin.
-# Xoá rồi chép lại để skill/mod đã gỡ trên máy cũng biến mất khỏi repo.
-rm -rf dot-claude/skills dot-claude/dev-mods
+# Skill nối junction vào repo (cai-dat.ps1) thì repo là nguồn: bỏ qua — xoá nó là xoá nguồn. Chỉ bản chép thật trên máy
+# được xoá rồi chép lại. ponytail: bản chép gỡ khỏi máy không tự biến mất khỏi repo, xoá tay dot-claude/skills/<tên>.
+rm -rf dot-claude/dev-mods
 mkdir -p dot-claude/skills dot-claude/dev-mods dot-claude/plugins
 for s in "$HOME"/.claude/skills/*/; do
   n=$(basename "$s")
-  [ "$n" = synced ] || [ -z "$(ls -A "$s")" ] || cp -r "$s" dot-claude/skills/
+  [ "$n" = synced ] || [ -L "${s%/}" ] || [ -z "$(ls -A "$s")" ] && continue
+  rm -rf "dot-claude/skills/$n" && cp -r "$s" dot-claude/skills/
 done
 cp -r "$HOME"/.claude/dev-mods/*/* dot-claude/dev-mods/ 2>/dev/null
 cp "$HOME/.claude/plugins/installed_plugins.json" "$HOME/.claude/plugins/known_marketplaces.json" dot-claude/plugins/
