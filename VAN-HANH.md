@@ -1,7 +1,7 @@
 # Vận hành harness — ghi chú nội bộ (giới thiệu: `README.md`)
 
 Dựng lại ngày 10/09/2026, sau khi `~/.claude/harness/` mất trong đợt chuyển máy từ user `adc` sang `dell`.
-**Hợp đồng bằng văn bản** vẫn là `D:\codevstdio\CLAUDE.md` cùng `.claude/rules/01–14`. Thư mục này là
+**Hợp đồng bằng văn bản** vẫn là `D:\codevstdio\CLAUDE.md` (lõi ≤ 5 KB từ 29/11) cùng 2 rule `paths:` trong `.claude/rules/`. Thư mục này là
 **phần runtime**: hook, vết phiên, bảng định tuyến — những thứ cưỡng chế được mà văn bản không tự làm được.
 
 ## Bản đồ 6 tầng
@@ -106,6 +106,14 @@ Subagent (7 ngày):
   so_luot          : 363
   chi_phi_tong     : 9,633,506.800
 ```
+
+**29/11: đảo quyết định 15/11** («`superpowers` + `ponytail` bắt buộc», luật «1%»). Lý do: mốc trên cho 11,1 lượt gọi
+mỗi prompt và sàn trung vị 88K token mỗi lượt; luật «1%» kéo `brainstorming` / `writing-plans` vào cả việc nhỏ, mỗi
+skill gọi thêm là thân skill nằm trong ngữ cảnh mọi lượt sau; cổng `superpowers` buộc gọi skill trước lần ghi đầu.
+Nay: skill gọi khi khớp việc (cổng `superpowers` gỡ ở 2129725); `CLAUDE.md` lõi 5.015 byte không `@import` (trước:
+12.347 byte luôn nạp, trần mới `TRAN_BYTE_LUAT`); §12, §14 thành rule `paths:` (`tri-thuc.md`, `windows-shell.md`),
+§13 thành skill `ghi-bai-hoc`; 15 rule cũ ở `docs/luu-tru/rules-2026-11-29/`. Giữ nguyên: cấm cứng §9, bí mật §10,
+cổng 170K.
 
 ## MCP server dùng chung
 

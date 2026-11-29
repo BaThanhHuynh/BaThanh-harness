@@ -6,7 +6,7 @@ thật của tác giả.
 
 - **Một tệp Python duy nhất** (`harness.py`, ~950 dòng), chỉ dùng thư viện chuẩn, không phụ thuộc ngoài.
 - **Gắn vào Claude Code qua hook** (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`).
-- **Hợp đồng bằng văn bản** (`codevstdio/CLAUDE.md` + 15 luật trong `codevstdio/.claude/rules/` + §16 ở `docs/`) nói agent *phải* làm gì;
+- **Hợp đồng bằng văn bản** (`codevstdio/CLAUDE.md` lõi ≤ 5 KB + 2 rule nạp theo `paths:` trong `codevstdio/.claude/rules/` + §16 ở `docs/`) nói agent *phải* làm gì;
   harness **cưỡng chế** những điều văn bản không tự làm được.
 - **Fail-open:** lỗi nội bộ của hook được ghi vào log và thoát mã 0. Harness hỏng không bao giờ làm hỏng phiên làm việc.
 
@@ -36,8 +36,8 @@ Ngoài chi phí còn ba rủi ro: agent **quên** việc dở giữa các phiên
 | 5. Quyền | Lệnh phá huỷ → hỏi; sửa tệp bí mật → chặn; đọc trọn tệp > 200 KB → chặn | `PreToolUse` + `permissions.deny`/`ask` native làm lớp chắn thứ hai |
 | 6. Quan sát | Vết từng lượt gọi, tổng kết token mỗi phiên | `vet/phien/*.jsonl`, `vet/tong-ket/*.json`, lệnh `bao-cao`, `do-ton` |
 
-Thêm một cổng quy trình: agent không được ghi tệp dự án trước khi gọi một skill quy trình (`superpowers:*`), và `Stop` giữ lượt lại nếu đã
-sửa tệp mà chưa chạy bước kiểm chứng (`superpowers:verification-before-completion`).
+Thêm một cổng quy trình: `Stop` giữ lượt lại (mỗi đợt một lần) nếu đã sửa tệp mà chưa chạy bước kiểm chứng. Cổng «gọi
+skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026 (lý do ở `VAN-HANH.md`).
 
 ## Quyết định thiết kế đáng chú ý
 
@@ -58,8 +58,8 @@ NHAC-DINH-TUYEN.md          bản nhắc chèn đầu phiên (giữ ngắn — n
 DINH-TUYEN.md               bảng «việc X → skill nào», kèm căn cứ giữ / bỏ từng plugin
 INVENTORY.md                danh mục skill/plugin, sinh bởi `harness.py quet`
 VAN-HANH.md                 ghi chú vận hành: số đo quota, lịch sử thay đổi, cách khôi phục
-codevstdio/CLAUDE.md        hợp đồng 16 mục (bản chép)
-codevstdio/.claude/rules/   15 luật chi tiết (§16 ở docs/, không tự nạp): vòng đời tác vụ, ngắt mạch, quyền, bí mật, ngân sách ngữ cảnh…
+codevstdio/CLAUDE.md        hợp đồng lõi ≤ 5 KB, nhãn §1–16, không @import (bản chép)
+codevstdio/.claude/rules/   2 rule nạp theo `paths:`: tri-thuc.md (§12), windows-shell.md (§14); 15 rule cũ ở docs/luu-tru/rules-2026-11-29/
 dot-claude/settings.json    cấu hình Claude Code: đăng ký hook, quyền, biến môi trường (bản chép)
 dot-claude/agents/          3 subagent ghim model: quet-ma (Haiku), tho-code (Sonnet), tham-dinh (Opus) — nối vào ~/.claude/agents
 dot-claude/skills/          skill chung, mỗi skill một junction vào ~/.claude/skills (`_TEMPLATE` là mẫu, không cài; bỏ skills/synced — Anthropic tự đồng bộ)

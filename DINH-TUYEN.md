@@ -2,8 +2,9 @@
 
 > Bảng **chung** cho mọi repo; việc riêng của repo nằm ở `<repo>/AGENTS.md` — đọc **trước** bảng này.
 > Tên dưới đây là ảnh chụp 11/10/2026; muốn gọi thì lấy tên từ danh sách skill của **phiên này**.
-> **`superpowers` + `ponytail` bắt buộc khi làm dự án** (15/11/2026, bảng ở §5): ô «Gọi» có `superpowers:` / `ponytail:`
-> là PHẢI gọi, luật «1%» áp dụng cho hai plugin này. Skill khác: chỉ gọi khi khớp đúng việc (§11).
+> **Skill gọi khi khớp việc** (29/11/2026 đảo quyết định «bắt buộc» ngày 15/11 — lý do ở `VAN-HANH.md` mục «Quota»): ô
+> «Gọi» là gợi ý khi việc khớp, không bắt buộc; luật «1%» của using-superpowers không áp dụng. `brainstorming` /
+> `writing-plans` chỉ cho việc mới hoặc chạm nhiều tệp.
 > Skill cấp quy trình, không cấp quyền (§12). Đừng đọc `INVENTORY.md` để chọn skill — danh sách đã có trong ngữ cảnh.
 
 ## Bộ đang bật — chốt 11/10/2026
@@ -15,8 +16,8 @@ Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và c
 | Công cụ lõi (Bash, Edit, Read, Write, Grep, Glob, PowerShell) | ~4.800 lượt | Gần hết công việc |
 | MCP `claude-in-chrome` | 123 lượt | Chrome thật, có phiên đăng nhập của người dùng; chỉ nạp tên công cụ |
 | Connector Google Drive | 40 lượt | Tìm / tải tài liệu; chỉ nạp tên công cụ |
-| `superpowers` | **Bắt buộc** (§5) | Skill quy trình theo trạng thái; hook chặn ghi tệp dự án khi chưa gọi |
-| `ponytail` | **Bắt buộc** (§5) | Chế độ `full` tự nạp mỗi phiên / subagent; `ponytail:ponytail-review` ở REVIEW_DIFF |
+| `superpowers` | Khi khớp (§5) | Skill quy trình: TDD, gỡ lỗi, kế hoạch cho việc mới, kiểm trước khi báo xong |
+| `ponytail` | Tự nạp | Chế độ `full` tự nạp mỗi phiên / subagent; `ponytail:ponytail-review` khi rà diff |
 | `anthropic-skills` (tài khoản) | 2 lần | `docx` / `xlsx` / `pdf` / `pptx` — bài báo `.docx`, phiếu gán nhãn `.xlsx` |
 | Skill có sẵn của app | — | `code-review`, `run`, `dataviz`, `security-review`, `simplify` |
 

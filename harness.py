@@ -59,8 +59,7 @@ HUONG_DAN_NEN = ("Tóm tắt đủ 8 mục, mục trống ghi «(không)»: Yêu
 TEP_HUONG_DAN = {"claude.md", "agents.md"}  # sửa tệp hướng dẫn không kéo cổng xác minh / bàn giao / báo cáo
 MAU_BAN_GIAO = re.compile(r"docs/knowledge/(trang_thai\.md$|nhat_ky/)")  # đường dẫn con trong repo, đã chuẩn hoá
 MAU_MUC_TIEP = re.compile(r"^(#+)[^\n]*\b(tiếp theo|next)\b[^\n]*$", re.I | re.M)
-TRAN_TU_LUAT = 1_925  # từ (str.split) của codevstdio/CLAUDE.md + luật `@`. Đo 26/11: 1.832 (+5%) sau khi chuyển khuôn
-#                       nén sang HUONG_DAN_NEN. Nâng trần phải ghi lý do
+TRAN_BYTE_LUAT = 5 * 1024  # byte luôn nạp: CLAUDE.md + `@` + rule không `paths:`. Trước 29/11: 12.347 byte. Nâng phải ghi lý do
 NGUONG_SO_TEP = 12         # ghi sang tệp thứ 13 khác nhau -> soát lại phạm vi §5
 CONG_CU_GHI = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 CONG_CU_LENH = ("Bash", "PowerShell")
@@ -1252,11 +1251,18 @@ def tu_kiem_bat_buoc():
             assert phan_tich_lenh(s), f"lọt lệnh phá huỷ: {s!r}"
         for s in ['echo "rm -rf la lenh nguy hiem"', 'grep -n "git push" README.md', "git -C repo status"]:
             assert not phan_tich_lenh(s), f"hỏi thừa: {s!r}"
-        # §11: luật nạp sẵn không được phình lại âm thầm.
+        # §11: phần luôn nạp (CLAUDE.md + `@` + rule không `paths:`) không được phình lại âm thầm.
         hd = GOC / "codevstdio" / "CLAUDE.md"
-        nap = [hd] + [hd.parent / d[1:].strip() for d in hd.read_text(encoding="utf-8").splitlines() if d.startswith("@")]
-        so_tu = sum(len(p.read_text(encoding="utf-8").split()) for p in nap)
-        assert so_tu <= TRAN_TU_LUAT, f"luật nạp sẵn {so_tu} từ > trần {TRAN_TU_LUAT} — rút gọn, hoặc nâng trần kèm lý do"
+        rules = [p for p in (hd.parent / ".claude" / "rules").glob("*.md") if "paths" not in doc_frontmatter(p)]
+        nap = [hd] + [hd.parent / d[1:].strip() for d in hd.read_text(encoding="utf-8").splitlines() if d.startswith("@")] + rules
+        assert sum(p.stat().st_size for p in nap) <= TRAN_BYTE_LUAT, "phần luôn nạp > 5 KB"
+        loi = hd.read_text(encoding="utf-8")
+        for s in ("git reset --hard", "git checkout -- <file>", "git clean -fd", "git push --force", "rm -rf",
+                  "pip install", ".env", "ĐÃ KIỂM CHỨNG", "CHƯA KIỂM CHỨNG", "THẤT BẠI", "ĐÃ BỎ QUA", "GIẢ ĐỊNH",
+                  "CÔNG CỤ ĐÃ DÙNG"):
+            assert s in loi, f"CLAUDE.md lõi mất «{s}»"
+        thieu = set(re.findall(r"§(\d+)", Path(__file__).read_text(encoding="utf-8"))) - set(re.findall(r"§(\d+)", loi))
+        assert not thieu, f"harness.py còn trích § không có trong CLAUDE.md lõi: {sorted(thieu)}"
         # do-ton --tong: gộp requestId, bỏ tool_result / JSON hỏng / phiên rỗng, không chia cho 0.
         def tl(p, *dong):
             p.write_text("\n".join(d if isinstance(d, str) else json.dumps(d) for d in dong), encoding="utf-8")
