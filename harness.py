@@ -45,6 +45,7 @@ HOP_DONG = Path("D:/codevstdio")  # cwd nằm dưới đây thì CLAUDE.md đã 
 GOC_REPO = HOP_DONG / "repo"      # mỗi thư mục con là một repo có bộ nhớ docs/knowledge/ riêng (§13)
 NGUONG_TRANG_THAI = 6_000  # byte. trang_thai.md lớn hơn -> cảnh báo đầu phiên (CredX 15/11: 20 KB ≈ 10K token)
 NGUONG_TEP_TRI_THUC = 20 * 1024  # byte. Tệp docs/knowledge/** lớn hơn -> cảnh báo đầu phiên (ý từ project-template, 27/11)
+NGUONG_AGENTS = 12 * 1024  # byte. AGENTS.md lớn hơn -> cảnh báo ở Stop (kế hoạch quota 29/11; ~3K token nạp lại mỗi phiên)
 MAU_MOT_CHU_DE = re.compile(r"<!--\s*one-topic-justified:\s*\S")
 # Lỗi quyền thật trong transcript 26/11 (Permission denied, Errno 13, Access is denied) + mã của backend sandbox
 # (Seatbelt EPERM, Landlock EACCES, bwrap EROFS). Khớp nhầm lỗi quyền thường: lời nhắc sandbox thay
@@ -64,7 +65,6 @@ NGUONG_SO_TEP = 12         # ghi sang tệp thứ 13 khác nhau -> soát lại p
 CONG_CU_GHI = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 CONG_CU_LENH = ("Bash", "PowerShell")
 PLUGIN_BAT_BUOC = ("superpowers@claude-plugins-official", "ponytail@ponytail")  # người dùng chốt 15/11/2026
-SKILL_XAC_MINH = "superpowers:verification-before-completion"
 NGUONG_DOC_LON = 60_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đưa vào ngữ cảnh; 29/11: main.log 194 KB lọt mốc 200 KB cũ
 NGUONG_NOTEBOOK = 20_000  # byte. Read .ipynb trả cả tệp, bỏ qua offset/limit (29/11: limit=1 vẫn trả 42K ký tự)
 NGUONG_GIAO_VIEC = 10  # lượt đọc/tìm liền ở phiên chính -> gợi ý giao quet-ma (29/11: MedicalGraph 166 Bash, 1 subagent)
@@ -101,8 +101,7 @@ VO_SHELL = {"bash", "sh", "cmd", "powershell", "pwsh"}
 CO_VO_SHELL = {"-c", "-command", "/c"}
 THONG_DICH = VO_SHELL | {"iex", "invoke-expression", "eval", "source", "xargs"}  # có mặt -> tham số lệnh dữ liệu cũng là lệnh
 # Cổng quy trình tắt được bằng HARNESS_TAT=a,b (để có nhánh «off» khi đo); bi-mat-*, pha-huy thì không.
-CONG_TAT_DUOC = ("superpowers", "doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "bao-cao", "tri-thuc")
-NHAN_BAO_CAO = ("ĐÃ KIỂM CHỨNG", "CHƯA KIỂM CHỨNG", "THẤT BẠI", "ĐÃ BỎ QUA", "GIẢ ĐỊNH", "CÔNG CỤ ĐÃ DÙNG")
+CONG_TAT_DUOC = ("superpowers", "doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-thuc")
 MAU_PIP = re.compile(r"\bpip3?(\.exe)?\s+install\b|-m\s+pip\s+install\b", _I)
 MAU_CO_VENV = re.compile(r"venv|conda|virtualenv|\buv\s+pip\b", _I)
 MAU_BI_MAT = (
@@ -212,19 +211,16 @@ def goi_skill(b, tien_to):
 
 
 def thieu_xac_minh(goi):
-    """Số tệp dự án chưa được xác minh (0 = đủ): skill verification-before-completion đã gọi trong phiên (nạp một lần,
-    còn nằm trong ngữ cảnh — 29/11: bắt gọi lại sau mỗi lần ghi = 13 lần/phiên) và một lệnh Bash/PowerShell chạy thành
-    công SAU lần ghi cuối. Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói)."""
-    tep, skill, lenh = set(), False, False
+    """Số tệp dự án chưa được xác minh (0 = đủ): một lệnh Bash/PowerShell chạy thành công SAU lần ghi cuối.
+    Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói)."""
+    tep, lenh = set(), False
     for b in goi:
         if b.get("tep") and la_tep_du_an(b["tep"]):
             tep.add(chuan_hoa(b["tep"]))
             lenh = False
-        elif goi_skill(b, SKILL_XAC_MINH):
-            skill = True
         elif b.get("cong_cu") in CONG_CU_LENH and b.get("ok"):
             lenh = True
-        if skill and lenh:
+        if lenh:
             tep.clear()
     return len(tep)
 
@@ -252,6 +248,21 @@ def la_tep_tri_thuc(p):
     """AGENTS.md hoặc docs/knowledge/** trừ bàn giao (nhat_ky/, trang_thai.md): ghi xong phải báo «Tri thức mới:» (§13)."""
     s = chuan_hoa(p).replace(os.sep, "/")
     return "scratchpad" not in s and (s.endswith("/agents.md") or ("/docs/knowledge/" in s and not MAU_BAN_GIAO.search(s)))
+
+
+def canh_bao_co(tep):
+    """Câu cảnh báo cho tệp tri thức > NGUONG_TEP_TRI_THUC hoặc AGENTS.md > NGUONG_AGENTS (chỉ tệp còn tồn tại)."""
+    kq = []
+    for t in tep:
+        p = Path(t)
+        if not p.is_file():
+            continue
+        kb = p.stat().st_size
+        if "/docs/knowledge/" in chuan_hoa(t).replace(os.sep, "/") and kb > NGUONG_TEP_TRI_THUC:
+            kq.append(f"[HARNESS] {p.name} {kb // 1024} KB > {NGUONG_TEP_TRI_THUC // 1024} KB — mỗi tệp một chủ đề, tách bớt.")
+        elif p.name == "AGENTS.md" and kb > NGUONG_AGENTS:
+            kq.append(f"[HARNESS] AGENTS.md {kb // 1024} KB > {NGUONG_AGENTS // 1024} KB — nạp lại mỗi phiên, rút gọn.")
+    return kq
 
 
 # ---------------------------------------------------------------- tầng 5: cổng quyền
@@ -649,7 +660,8 @@ def tin_cuoi(duong_dan):
 
 
 def ket_phien(truoc_nen=False):
-    """Stop: ghi tổng kết + giữ lượt khi thiếu xác minh/bàn giao. PreCompact (truoc_nen): chỉ ghi tổng kết."""
+    """Stop: ghi tổng kết + giữ lượt khi ghi mà chưa kiểm (mỗi đợt ghi một lần); bàn giao/tri thức chỉ nhắc.
+    PreCompact (truoc_nen): chỉ ghi tổng kết."""
     vao = doc_dau_vao()
     sid = vao.get("session_id", "")
     vet = doc_vet(sid)
@@ -679,60 +691,52 @@ def ket_phien(truoc_nen=False):
         "ban_giao_luc": cu.get("ban_giao_luc", 0),  # số lượt ghi repo lúc giữ lượt đòi bàn giao — mỗi trạng thái chỉ giữ một lần
     }
     dung = truoc_nen or vao.get("stop_hook_active")
-    chan = 0 if dung else thieu_xac_minh(goi)
-    if chan and not ghi_cong(vao, "xac-minh", "block"):
-        chan = 0
-    repo_no = [] if dung or so_ghi_repo <= tk["ban_giao_luc"] else thieu_ban_giao(goi)
-    if repo_no:
-        tk["ban_giao_luc"] = so_ghi_repo
-    if repo_no and not ghi_cong(vao, "ban-giao", "block"):
-        repo_no = []
-    # §8: tin cuối không có nhãn phân loại sau một đợt ghi tệp dự án -> giữ lượt, mỗi đợt ghi một lần.
+    # Chặn chỉ khi có đợt ghi tệp dự án MỚI chưa kiểm (so với lần chặn gần nhất) -> mỗi đợt ghi một lần.
     so_ghi = sum(1 for b in goi if b.get("tep") and la_tep_du_an(b["tep"]))
-    tk["bao_cao_luc"] = cu.get("bao_cao_luc", 0)
-    thieu_nhan = False
-    if not (chan or repo_no or dung) and so_ghi > tk["bao_cao_luc"]:
-        tin = vao.get("last_assistant_message") or tin_cuoi(vao.get("transcript_path", ""))
-        thieu_nhan = bool(tin.strip()) and not any(n in tin for n in NHAN_BAO_CAO)
-        if thieu_nhan:
-            tk["bao_cao_luc"] = so_ghi
-            thieu_nhan = ghi_cong(vao, "bao-cao", "block")
-    # §13: ghi tệp tri thức mà tin cuối không báo «Tri thức mới:» -> giữ lượt, mỗi đợt ghi một lần.
-    tri_thuc = [b["tep"] for b in goi if b.get("tep") and la_tep_tri_thuc(b["tep"])]
+    tk["xac_minh_luc"] = cu.get("xac_minh_luc", 0)
+    chan = 0 if dung or so_ghi <= tk["xac_minh_luc"] else thieu_xac_minh(goi)
+    if chan:
+        if ghi_cong(vao, "xac-minh", "block"):
+            tk["xac_minh_luc"] = so_ghi
+        else:
+            chan = 0
+    # Không chặn: bàn giao / tri thức / cỡ tệp chỉ nhắc người dùng (systemMessage), mỗi đợt ghi một lần.
+    nhac_ds, tri_thuc = [], [b["tep"] for b in goi if b.get("tep") and la_tep_tri_thuc(b["tep"])]
     tk["tri_thuc_luc"] = cu.get("tri_thuc_luc", 0)
-    thieu_tt = False
-    if not (chan or repo_no or dung) and len(tri_thuc) > tk["tri_thuc_luc"]:
-        tk["tri_thuc_luc"] = len(tri_thuc)
-        tin = vao.get("last_assistant_message") or tin_cuoi(vao.get("transcript_path", ""))
-        thieu_tt = bool(tin.strip()) and "Tri thức mới:" not in tin and ghi_cong(vao, "tri-thuc", "block")
-    nhac = not (chan or repo_no or dung or thieu_nhan or thieu_tt or tk["ban_giao_luc"]) and len(tep) > tk["so_tep_luc_nhac"]
-    if nhac:
-        tk["so_tep_luc_nhac"] = len(tep)
+    tk["da_canh_bao_co"] = cu.get("da_canh_bao_co", [])
+    if not (chan or dung):
+        repo_no = [] if so_ghi_repo <= tk["ban_giao_luc"] else thieu_ban_giao(goi)
+        if repo_no:
+            tk["ban_giao_luc"] = so_ghi_repo
+            if ghi_cong(vao, "ban-giao", "nhac"):
+                noi = ", ".join(str(GOC_REPO / r / "docs" / "knowledge") for r in repo_no)
+                nhac_ds.append(f"[HARNESS §13] Đã sửa tệp dự án mà sau lần ghi cuối chưa ghi bàn giao ở: {noi}. Nên nối "
+                               "`nhat_ky/<YYYY-MM-DD>.md` (đã làm gì · đã chốt gì · còn nợ gì) hoặc sửa mục «Tiếp theo» của "
+                               "`trang_thai.md`.")
+        if len(tri_thuc) > tk["tri_thuc_luc"]:
+            tk["tri_thuc_luc"] = len(tri_thuc)
+            tin = vao.get("last_assistant_message") or tin_cuoi(vao.get("transcript_path", ""))
+            if bool(tin.strip()) and "Tri thức mới:" not in tin and ghi_cong(vao, "tri-thuc", "nhac"):
+                ten = ", ".join(dict.fromkeys(Path(p).name for p in tri_thuc[-3:]))
+                nhac_ds.append(f"[HARNESS §13] Đã ghi tệp tri thức ({ten}) mà tin nhắn cuối không báo. Nên thêm mỗi tệp một "
+                               "dòng `Tri thức mới: <tệp> — <điều học được>`.")
+        for t in tep:
+            cb = [] if t in tk["da_canh_bao_co"] else canh_bao_co([t])
+            if cb:
+                tk["da_canh_bao_co"].append(t)
+                nhac_ds += cb
+        if not (nhac_ds or tk["ban_giao_luc"]) and len(tep) > tk["so_tep_luc_nhac"]:
+            tk["so_tep_luc_nhac"] = len(tep)
+            nhac_ds.append(f"[HARNESS §13] Phiên đã ghi {len(tep)} tệp. Trước khi đóng: có tri thức mới "
+                           "(lỗi khó, cách làm chuẩn) cần ghi vào <repo>/AGENTS.md hoặc docs/knowledge/ không?")
     VET_TONG_KET.mkdir(parents=True, exist_ok=True)
     p_tk.write_text(json.dumps(tk, ensure_ascii=False, indent=1), encoding="utf-8")
-    ly_do = []
     if chan:
-        ly_do.append(f"[HARNESS §5] {chan} tệp dự án đã ghi mà chưa kiểm: chạy thành công một lệnh kiểm (test, build, "
-                     f"chạy thử) sau lần ghi cuối; phiên chưa gọi `{SKILL_XAC_MINH}` thì gọi một lần. Xong mới báo; không "
-                     "có lệnh kiểm nào hợp thì chạy một lệnh đọc lại kết quả và ghi CHƯA KIỂM CHỨNG.")
-    if repo_no:
-        noi = ", ".join(str(GOC_REPO / r / "docs" / "knowledge") for r in repo_no)
-        ly_do.append(f"[HARNESS §13] Đã sửa tệp dự án mà sau lần ghi cuối chưa ghi bàn giao ở: {noi}. Viết ngắn: nối "
-                     "`nhat_ky/<YYYY-MM-DD>.md` (đã làm gì · đã chốt gì · còn nợ gì) hoặc sửa mục «Tiếp theo» của "
-                     "`trang_thai.md`. Việc vặt không đáng ghi thì nói một câu rồi dừng — chỉ giữ một lần.")
-    if thieu_nhan:
-        ly_do.append("[HARNESS §8] Đã ghi tệp dự án mà tin nhắn cuối không có nhãn báo cáo (ĐÃ KIỂM CHỨNG / CHƯA KIỂM "
-                     "CHỨNG / THẤT BẠI / ĐÃ BỎ QUA / GIẢ ĐỊNH / CÔNG CỤ ĐÃ DÙNG). Viết báo cáo phân loại; đang hỏi "
-                     "người dùng giữa chừng thì nói một câu rồi dừng — chỉ giữ một lần.")
-    if thieu_tt:
-        ten = ", ".join(dict.fromkeys(Path(p).name for p in tri_thuc[-3:]))
-        ly_do.append(f"[HARNESS §13] Đã ghi tệp tri thức ({ten}) mà tin nhắn cuối không báo. Thêm mỗi tệp một dòng "
-                     "`Tri thức mới: <tệp> — <điều học được>`; chỉ sửa câu chữ thì nói một câu rồi dừng — chỉ giữ một lần.")
-    if ly_do:
-        xuat({"decision": "block", "reason": " ".join(ly_do)})
-    elif nhac:
-        xuat({"systemMessage": f"[HARNESS §13] Phiên đã ghi {len(tep)} tệp. Trước khi đóng: có tri thức mới "
-                               "(lỗi khó, cách làm chuẩn) cần ghi vào <repo>/AGENTS.md hoặc docs/knowledge/ không?"})
+        xuat({"decision": "block", "reason": f"[HARNESS §5] {chan} tệp dự án đã ghi mà chưa kiểm: chạy thành công một lệnh "
+              "kiểm (test, build, chạy thử) sau lần ghi cuối. Xong mới báo; không có lệnh kiểm nào hợp thì chạy một lệnh "
+              "đọc lại kết quả và ghi CHƯA KIỂM CHỨNG."})
+    elif nhac_ds:
+        xuat({"systemMessage": " ".join(nhac_ds)})
 
 
 # ---------------------------------------------------------------- tầng 1 + 4: đầu phiên
@@ -1293,14 +1297,12 @@ def tu_kiem_bat_buoc():
         # Tệp hướng dẫn (CLAUDE.md, AGENTS.md) không kéo theo cổng xác minh / bàn giao / báo cáo.
         hd_nho = [g(goc_gia / "CLAUDE.md"), g(goc_gia / "AGENTS.md")]
         assert thieu_ban_giao(hd_nho) == [] and thieu_xac_minh(hd_nho) == 0, "sửa CLAUDE.md/AGENTS.md mà bị giữ lượt"
-        # Xác minh = skill + một lệnh chạy thành công, cả hai SAU lần ghi cuối.
-        sk = {"loai": "goi", "cong_cu": "Skill", "ok": True, "tom_tat": SKILL_XAC_MINH}
+        # Xác minh = một lệnh chạy thành công SAU lần ghi cuối.
         kt = {"loai": "goi", "cong_cu": "Bash", "ok": True, "tom_tat": "pytest"}
-        assert thieu_xac_minh([g(du_an), sk]) == 1, "gọi skill xác minh mà không chạy lệnh kiểm nào vẫn cho qua"
-        assert thieu_xac_minh([g(du_an), {**kt, "ok": False}, sk]) == 1, "lệnh kiểm hỏng mà tính là đã kiểm"
-        assert thieu_xac_minh([kt, g(du_an), sk]) == 1, "lệnh kiểm TRƯỚC lần ghi cuối mà tính là đã kiểm"
-        assert thieu_xac_minh([g(du_an), kt, sk]) == 0, "đã gọi skill + chạy lệnh kiểm mà vẫn giữ"
-        assert thieu_xac_minh([sk, g(du_an), kt]) == 0, "skill đã nạp trong phiên mà mỗi lần ghi lại bắt gọi lại"
+        assert thieu_xac_minh([g(du_an)]) == 1, "ghi mà không chạy lệnh kiểm nào vẫn cho qua"
+        assert thieu_xac_minh([g(du_an), {**kt, "ok": False}]) == 1, "lệnh kiểm hỏng mà tính là đã kiểm"
+        assert thieu_xac_minh([kt, g(du_an)]) == 1, "lệnh kiểm TRƯỚC lần ghi cuối mà tính là đã kiểm"
+        assert thieu_xac_minh([g(du_an), kt]) == 0, "đã chạy lệnh kiểm sau lần ghi cuối mà vẫn giữ"
         # Mẫu lỗi sandbox: lấy từ lỗi thật trong transcript (26/11) + mã lỗi của các backend sandbox.
         for s in ["/usr/bin/bash: line 1: /probe.py: Permission denied", "Remove-Item : Access is denied",
                   "ls: cannot open 'x': Operation not permitted", "Error: EPERM: operation not permitted, open 'x'",
@@ -1343,45 +1345,40 @@ def tu_kiem_bat_buoc():
         assert chay("canh-cong", **ghi(ngoai)) == "", "tệp ngoài dự án bị chặn nhầm"
         chay("sau-cong-cu", **skill("superpowers:writing-plans"))
         assert chay("canh-cong", **ghi(du_an)) == "", "đã gọi superpowers mà vẫn bị chặn"
-        chay("sau-cong-cu", **ghi(du_an))
-        o = chay("ket-phien")
-        assert '"block"' in o and SKILL_XAC_MINH in o and "§13" in o, "thiếu verification + bàn giao mà không giữ gộp một lần"
-        assert cong("xac-minh", "block") and cong("ban-giao", "block"), "giữ lượt ở Stop mà không ghi vết"
-        assert chay("ket-phien", stop_hook_active=True) == "", "giữ lượt lặp vô hạn"
-        chay("sau-cong-cu", **skill(SKILL_XAC_MINH))
-        assert "lệnh kiểm" in chay("ket-phien"), "gọi skill xác minh mà chưa chạy lệnh kiểm nào vẫn cho qua"
-        chay("sau-cong-cu", **lenh("python -m pytest"))
-        assert '"block"' not in chay("ket-phien"), "đã nhắc bàn giao cho lần ghi này rồi mà vẫn giữ lần hai"
-        chay("sau-cong-cu", **ghi(du_an))
-        chay("sau-cong-cu", **skill(SKILL_XAC_MINH))
-        chay("sau-cong-cu", **lenh("python -m pytest"))
-        o = chay("ket-phien")
-        assert '"block"' in o and "§13" in o, "ghi mới sau lần nhắc mà không nhắc bàn giao lại"
-        chay("sau-cong-cu", **ghi(du_an))
-        chay("sau-cong-cu", **ghi(trang_thai))
-        chay("sau-cong-cu", **skill(SKILL_XAC_MINH))
-        chay("sau-cong-cu", **lenh("python -m pytest"))
-        assert chay("ket-phien") == "", "đã ghi trang_thai.md sau lần ghi cuối mà vẫn bị giữ / nhắc §13 lần nữa"
-        # §8: báo xong mà tin nhắn cuối không có nhãn báo cáo -> giữ lượt một lần cho mỗi đợt ghi.
         def tin(s):
             p = tam / "tx_bc.jsonl"
             p.write_text(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": s}]}}) + "\n",
                          encoding="utf-8")
             return str(p)
-        assert chay("ket-phien", transcript_path=tin("ĐÃ KIỂM CHỨNG chạy x, đạt")) == "", "có nhãn §8 mà vẫn giữ lượt"
-        assert "§8" in chay("ket-phien", transcript_path=tin("Xong rồi.")), "báo xong không nhãn §8 mà không giữ lượt"
-        assert chay("ket-phien", transcript_path=tin("Xong rồi.")) == "", "giữ lượt §8 hai lần cho cùng đợt ghi"
-        # §13: ghi tệp tri thức (AGENTS.md, docs/knowledge/ trừ bàn giao) mà tin cuối thiếu «Tri thức mới:» -> giữ một lần.
-        for p in (str(goc_gia / "docs" / "knowledge" / "bay.md"), trang_thai):
-            chay("sau-cong-cu", **ghi(p))
-        chay("sau-cong-cu", **skill(SKILL_XAC_MINH))
+        # Stop: chỉ chặn khi ghi tệp dự án mà chưa kiểm, mỗi đợt ghi một lần; bàn giao / tri thức chỉ nhắc.
+        chay("sau-cong-cu", **ghi(ngoai))
+        assert chay("ket-phien") == "", "chỉ ghi scratchpad mà Stop chặn / nhắc"
+        chay("sau-cong-cu", **ghi(du_an))
+        o = chay("ket-phien")
+        assert '"block"' in o and "lệnh kiểm" in o and "verification-before-completion" not in o, o
+        assert cong("xac-minh", "block"), "chặn mà không ghi vết"
+        assert '"block"' not in chay("ket-phien"), "chặn hai lần cùng một đợt ghi"
+        assert chay("ket-phien", stop_hook_active=True) == "", "giữ lượt lặp vô hạn"
+        chay("sau-cong-cu", **ghi(du_an))
+        assert '"block"' in chay("ket-phien"), "đợt ghi mới chưa kiểm mà không chặn"
         chay("sau-cong-cu", **lenh("python -m pytest"))
-        assert "bay.md" in chay("ket-phien", transcript_path=tin("ĐÃ KIỂM CHỨNG x")), "ghi tri thức mà không báo vẫn qua"
-        assert chay("ket-phien", transcript_path=tin("ĐÃ KIỂM CHỨNG x")) == "", "giữ lượt tri thức hai lần"
-        chay("sau-cong-cu", **ghi(str(goc_gia / "AGENTS.md")))
-        assert "AGENTS.md" in chay("ket-phien", transcript_path=tin("Xong.")), "ghi AGENTS.md mà không báo vẫn qua"
-        chay("sau-cong-cu", **ghi(str(goc_gia / "AGENTS.md")))
-        assert chay("ket-phien", transcript_path=tin("Tri thức mới: AGENTS.md — bẫy x")) == "", "đã báo mà vẫn giữ"
+        o = chay("ket-phien")
+        assert '"block"' not in o and "bàn giao" in o, "đã kiểm mà vẫn chặn / thiếu nhắc bàn giao không chặn"
+        assert chay("ket-phien") == "", "nhắc bàn giao hai lần cùng đợt"
+        for p in (du_an, trang_thai): chay("sau-cong-cu", **ghi(p))
+        chay("sau-cong-cu", **lenh("python -m pytest"))
+        assert chay("ket-phien", transcript_path=tin("Xong rồi.")) == "", "thiếu nhãn §8 mà Stop vẫn chặn / nhắc"
+        for p in (str(goc_gia / "docs" / "knowledge" / "bay.md"), trang_thai): chay("sau-cong-cu", **ghi(p))
+        chay("sau-cong-cu", **lenh("python -m pytest"))
+        o = chay("ket-phien", transcript_path=tin("ĐÃ KIỂM CHỨNG x"))
+        assert '"block"' not in o and "bay.md" in o, "tri thức: phải nhắc không chặn"
+        assert chay("ket-phien", transcript_path=tin("ĐÃ KIỂM CHỨNG x")) == "", "nhắc tri thức hai lần"
+        # canh_bao_co: hàm thuần, tệp thật trong tam
+        (tam / "docs" / "knowledge").mkdir(parents=True)
+        (tam / "docs" / "knowledge" / "lon.md").write_text("x" * 21_000, encoding="utf-8")
+        (tam / "AGENTS.md").write_text("x" * 13_000, encoding="utf-8")
+        cb = canh_bao_co([str(tam / "docs" / "knowledge" / "lon.md"), str(tam / "AGENTS.md"), str(tam / "mat.md")])
+        assert len(cb) == 2 and "lon.md" in cb[0] and "12 KB" in cb[1], cb
         # Tổng kết tất định + `tim`.
         tx = tam / "transcript.jsonl"
         tx.write_text(json.dumps({"type": "user", "message": {"content": f"sửa giúp {sid} password=abc123"}}) + "\n"
