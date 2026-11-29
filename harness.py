@@ -1115,12 +1115,73 @@ def san_ngu_canh(duong_dan):
     return 0
 
 
+# Tỷ lệ giá API tương đối (input ×1, ghi cache ×1,25, đọc cache ×0,1, output ×5) — chỉ để so sánh, không phải công thức quota.
+TRONG_SO = {"input_tokens": 1, "cache_creation_input_tokens": 1.25, "cache_read_input_tokens": 0.1, "output_tokens": 5}
+
+
+def thong_ke_phien(p):
+    """Một transcript -> số prompt và từng lượt API (gộp theo requestId như `dem_token`)."""
+    so_prompt, luot = 0, {}
+    with Path(p).open(encoding="utf-8", errors="replace") as f:
+        for dong in f:
+            try:
+                d = json.loads(dong)
+            except ValueError:
+                continue
+            m = d.get("message") or {}
+            if d.get("type") == "user" and not d.get("isMeta"):
+                # ponytail: prompt gần đúng (nội dung bắt đầu bằng «<» = lệnh / nhắc hệ thống, bị loại); mốc và lần
+                # đo lại dùng cùng hàm nên so sánh vẫn đúng
+                c = m.get("content")
+                if isinstance(c, str):
+                    so_prompt += not c.startswith("<")
+                elif isinstance(c, list):
+                    loai = {k.get("type") for k in c if isinstance(k, dict)}
+                    so_prompt += "text" in loai and "tool_result" not in loai
+            elif d.get("type") == "assistant" and isinstance(m.get("usage"), dict):
+                u = m["usage"]
+                luot[d.get("requestId") or d.get("uuid")] = {
+                    "ngu_canh": sum(u.get(k) or 0 for k in TRONG_SO if k != "output_tokens"),
+                    "chi_phi": sum((u.get(k) or 0) * w for k, w in TRONG_SO.items()),
+                    "ra": u.get("output_tokens") or 0, "opus": "opus" in (m.get("model") or "")}
+    return {"so_prompt": so_prompt, "luot": list(luot.values())}
+
+
+def tong_hop(ds):
+    """Gộp nhiều `thong_ke_phien`; phiên không có lượt nào bị loại khỏi mọi chỉ số."""
+    from statistics import median
+    ds = [d for d in ds if d["luot"]]
+    luot = [l for d in ds for l in d["luot"]]
+    so_prompt, n = sum(d["so_prompt"] for d in ds), max(len(luot), 1)
+    tong = sum(l["chi_phi"] for l in luot)
+    tv = lambda x: median(x) if x else 0
+    return {"so_phien": len(ds), "so_prompt": so_prompt, "so_luot": len(luot),
+            "luot_moi_prompt": len(luot) / max(so_prompt, 1),
+            "san_trung_vi": tv([d["luot"][0]["ngu_canh"] for d in ds]),
+            "ty_le_tren_170k": sum(l["ngu_canh"] > MOC_CONG_NGU_CANH[0] for l in luot) / n,
+            "chi_phi_trung_vi": tv([sum(l["chi_phi"] for l in d["luot"]) for d in ds]),
+            "chi_phi_tong": tong, "ty_le_opus": sum(l["opus"] for l in luot) / n,
+            "ty_le_ra": sum(l["ra"] for l in luot) * TRONG_SO["output_tokens"] / (tong or 1)}
+
+
 def do_ton():
     """`harness.py do-ton [transcript.jsonl|thư mục]` — chi phí ngữ cảnh của một phiên.
 
-    Không có tham số thì lấy transcript mới nhất của thư mục hiện tại."""
+    Không có tham số thì lấy transcript mới nhất của thư mục hiện tại.
+    `do-ton --tong [N]`: gộp mọi phiên N ngày gần nhất (mặc định 7) — phiên chính và subagent tách riêng."""
     sys.stdout.reconfigure(encoding="utf-8")
     dd = sys.argv[2] if len(sys.argv) > 2 else ""
+    if dd == "--tong":
+        ngay = float(sys.argv[3]) if len(sys.argv) > 3 else 7
+        moc = datetime.now().timestamp() - ngay * 86400
+        for ten, mau in (("Phiên chính", "*/*.jsonl"), ("Subagent", "*/*/subagents/*.jsonl")):
+            t = tong_hop([thong_ke_phien(p) for p in (CLAUDE_DIR / "projects").glob(mau) if p.stat().st_mtime >= moc])
+            if ten == "Subagent":  # đẩy việc sang subagent không được trông như giảm quota
+                t = {k: t[k] for k in ("so_luot", "chi_phi_tong")}
+            print(f"{ten} ({ngay:g} ngày):")
+            for k, v in t.items():
+                print(f"  {k:<17}: {v:,.3f}" if isinstance(v, float) else f"  {k:<17}: {v:,}")
+        return
     p = Path(dd) if dd else Path.home() / ".claude" / "projects" / chuan_hoa_ten_du_an(Path.cwd())
     if p.is_dir():
         ds = sorted(p.glob("*.jsonl"), key=lambda x: x.stat().st_mtime, reverse=True)
@@ -1192,6 +1253,24 @@ def tu_kiem_bat_buoc():
         nap = [hd] + [hd.parent / d[1:].strip() for d in hd.read_text(encoding="utf-8").splitlines() if d.startswith("@")]
         so_tu = sum(len(p.read_text(encoding="utf-8").split()) for p in nap)
         assert so_tu <= TRAN_TU_LUAT, f"luật nạp sẵn {so_tu} từ > trần {TRAN_TU_LUAT} — rút gọn, hoặc nâng trần kèm lý do"
+        # do-ton --tong: gộp requestId, bỏ tool_result / JSON hỏng / phiên rỗng, không chia cho 0.
+        def tl(p, *dong):
+            p.write_text("\n".join(d if isinstance(d, str) else json.dumps(d) for d in dong), encoding="utf-8")
+            return p
+        u = lambda c: {"type": "user", "message": {"role": "user", "content": c}}
+        def a(rid, mh, i, cc, cr, o):
+            return {"type": "assistant", "requestId": rid, "message": {"model": mh, "usage": {
+                "input_tokens": i, "cache_creation_input_tokens": cc, "cache_read_input_tokens": cr, "output_tokens": o}}}
+        op = "claude-opus-5-5"
+        ta = tl(tam / "a.jsonl", u("p1"), a("r1", op, 10, 1000, 0, 100), a("r1", op, 10, 1000, 0, 100),
+                u([{"type": "tool_result", "content": "x"}]), "{hỏng", u([{"type": "text", "text": "p2"}]),
+                a("r2", op, 0, 0, 180_000, 10), a("r3", op, 5, 0, 1000, 50))
+        tb = tl(tam / "b.jsonl", u("p"), a("r4", "claude-sonnet-5-5", 20, 3000, 0, 200))
+        t = tong_hop([thong_ke_phien(p) for p in (ta, tb, tl(tam / "c.jsonl"))])
+        assert (t["so_phien"], t["so_prompt"], t["so_luot"]) == (2, 3, 4), t
+        assert round(t["luot_moi_prompt"], 2) == 1.33 and t["ty_le_tren_170k"] == 0.25 and t["ty_le_opus"] == 0.75, t
+        assert t["san_trung_vi"] == 2015 and t["chi_phi_trung_vi"] == 12467.5, t
+        assert round(t["ty_le_ra"], 3) == 0.072, t   # (160 + 200) × 5 / 24935
         # Vết hỏng (tệp bị khoá, đĩa đầy) không được làm câm cổng an ninh.
         goc = ghi_vet
         def hong(*_):

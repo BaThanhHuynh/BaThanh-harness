@@ -86,6 +86,27 @@ Claude Docs — thêm ~4,6K. Giữ Google Drive (40 lượt dùng). 15/11: `supe
 Lưu ý: `claude plugin details` ghi hook là «không tốn ngữ cảnh» — sai với hook `SessionStart` có in `additionalContext`
 (caveman, ponytail, superpowers, claude-mem đều in).
 
+### Mốc 29/11/2026 (trước tối ưu quota)
+
+`python harness.py do-ton --tong 7` (chi phí = trọng số giá tương đối, chỉ để so sánh; đo lại từ 06/12 bằng cùng lệnh):
+
+```
+Phiên chính (7 ngày):
+  so_phien         : 59
+  so_prompt        : 379
+  so_luot          : 4,214
+  luot_moi_prompt  : 11.119
+  san_trung_vi     : 88,099
+  ty_le_tren_170k  : 0.118
+  chi_phi_trung_vi : 1,448,964.500
+  chi_phi_tong     : 107,972,833.950
+  ty_le_opus       : 0.992
+  ty_le_ra         : 0.210
+Subagent (7 ngày):
+  so_luot          : 363
+  chi_phi_tong     : 9,633,506.800
+```
+
 ## MCP server dùng chung
 
 - 11/10/2026: `~/.claude.json` → `mcpServers` **rỗng** — `playwright` (cài 13/09) không còn. Duyệt web dùng trình
