@@ -1,6 +1,6 @@
 """Harness runtime cho Claude Code — một tệp, nhiều lệnh con, gọi từ hook trong ~/.claude/settings.json.
 
-Ánh xạ vào kiến trúc 6 tầng (chi tiết: VAN-HANH.md cùng thư mục):
+Ánh xạ vào kiến trúc 6 tầng (chi tiết: docs/van-hanh.md):
   bat-dau      SessionStart           tầng 1 Guides + 4 Memory: nhắc định tuyến, phiên trước, soát plugin;
                                       cwd trong repo -> «Tiếp theo» của trang_thai.md + cảnh báo thiếu/phình
   canh-cong    PreToolUse             tầng 5 Permissions: lệnh phá huỷ -> hỏi người dùng, tệp bí mật -> chặn,
@@ -8,12 +8,12 @@
   sau-cong-cu  PostToolUse(+Failure)  tầng 2 Sensors + 6 Observability + 3 Loop: vết, cảm biến cú pháp, dây ngắt
   ket-phien    Stop                   tầng 6 + 4: tổng kết tất định (lượt gọi, tệp, lệnh hỏng, prompt cuối, token);
                                       giữ lượt một lần nếu chưa verification / chưa ghi bàn giao §13
-  quet         chạy tay               sinh INVENTORY.md
+  quet         chạy tay               sinh docs/inventory.md
   chi-muc      chạy tay               sinh bảng tra «mã mục -> tệp» cho một thư mục tài liệu
   bao-cao      chạy tay               in tổng kết các phiên gần đây
   nb           chạy tay               liệt kê cell / in một cell của .ipynb (Read bỏ qua offset với notebook)
   tim          chạy tay               tra xuyên dự án trong <repo>/docs/knowledge/** và vet/tong-ket/
-  quet-commit  githooks/pre-commit    diff đã stage có dạng bí mật -> exit 2 (chặn commit)
+  quet-commit  git-hooks/harness/pre-commit    diff đã stage có dạng bí mật -> exit 2 (chặn commit)
   skill        chạy tay / find-skills kho skill theo nhu cầu: tim · tai <github-url> · bat/tat · dong-bo · ngan-sach
   tra          chạy tay               tra gộp skill (đang nạp + kho) và plugin (mọi chợ), kèm trạng thái; --thong-ke
   goi-y        UserPromptSubmit       im lặng, trừ khi prompt khớp mạnh skill/plugin đang tắt -> ≤2 dòng gợi ý
@@ -68,7 +68,7 @@ NGUONG_SO_TEP = 12         # ghi sang tệp thứ 13 khác nhau -> soát lại p
 CONG_CU_GHI = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 CONG_CU_LENH = ("Bash", "PowerShell")
 # 15/11 chốt bắt buộc superpowers + ponytail; 30/11 người dùng đổi: hai plugin tắt, skill hay dùng sang kho + tầng lõi
-# (dot-claude/skill-loi.txt) — bỏ ~10 KB SessionStart của plugin ở mỗi phiên và sau mỗi lần nén.
+# (claude-home/skill-loi.txt) — bỏ ~10 KB SessionStart của plugin ở mỗi phiên và sau mỗi lần nén.
 PLUGIN_BAT_BUOC = ()
 NGUONG_DOC_LON = 60_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đưa vào ngữ cảnh; 29/11: main.log 194 KB lọt mốc 200 KB cũ
 NGUONG_NOTEBOOK = 20_000  # byte. Read .ipynb trả cả tệp, bỏ qua offset/limit (29/11: limit=1 vẫn trả 42K ký tự)
@@ -385,7 +385,7 @@ def cat_dong(dong, tran=TRAN_DONG_DAU_PHIEN):
 
 
 def quet_commit():
-    """githooks/pre-commit, chạy SAU `git add` của hook (nó chép settings.json, skills vào dot-claude/): dòng thêm
+    """git-hooks/harness/pre-commit, chạy SAU `git add` của hook (nó chép settings.json, skills vào claude-home/): dòng thêm
     trong diff đã stage khớp MAU_BI_MAT[1] -> exit 2. Push không quét riêng: commit nào cũng đã qua đây."""
     import subprocess
     diff = subprocess.run(["git", "diff", "--cached", "--unified=0"], capture_output=True,
@@ -845,7 +845,7 @@ def soat_plugin():
     dong = []
     if hong:
         dong.append(f"- ⚠️ Plugin bật nhưng hỏng đường dẫn cài: {', '.join(hong)} — skill của chúng sẽ vắng mặt; "
-                    "xem ~/.claude/harness/VAN-HANH.md mục «Khôi phục».")
+                    "xem ~/.claude/harness/docs/van-hanh.md mục «Khôi phục».")
     tat = [ten for ten in PLUGIN_BAT_BUOC if not bat.get(ten)]
     if tat:
         dong.append(f"- ⚠️ Plugin BẮT BUỘC đang tắt: {', '.join(tat)} — báo người dùng bật lại "
@@ -872,7 +872,7 @@ def bat_dau():
     cwd = Path(vao.get("cwd") or ".")
     c, h = chuan_hoa(str(cwd.resolve())), chuan_hoa(str(HOP_DONG))
     # Dưới HOP_DONG thì CLAUDE.md (§1–16) đã nạp đủ — chèn thêm bản nhắc là trả hai lần mỗi lượt.
-    dong = [] if c == h or c.startswith(h + os.sep) else [(GOC / "NHAC-DINH-TUYEN.md").read_text(encoding="utf-8").strip()]
+    dong = [] if c == h or c.startswith(h + os.sep) else [(GOC / "docs" / "nhac-dinh-tuyen.md").read_text(encoding="utf-8").strip()]
     if cwd.resolve().parent == cwd.resolve():
         dong.append("- ⚠️ §11: phiên mở ở gốc ổ đĩa — không nạp AGENTS.md của repo nào (đo 25/11: 38 phiên ở D:\\ chiếm 27% "
                     "quota, toàn phiên dài nhất). Việc dự án: đề nghị người dùng mở lại phiên trong thư mục repo.")
@@ -891,7 +891,7 @@ def bat_dau():
     if truoc:
         dong.append(truoc)
     dong += soat_plugin()
-    lech = lech_ban_cai(HOP_DONG / "CLAUDE.md", GOC / "codevstdio" / "CLAUDE.md")
+    lech = lech_ban_cai(HOP_DONG / "CLAUDE.md", GOC / "workspace" / "CLAUDE.md")
     if lech:
         dong.append(lech)
     ns = ngan_sach_skill(goc_du_an(str(cwd)))
@@ -956,7 +956,7 @@ def quet():
     tong = sum(len(m) for _, _, m in nguon)
     out = ["# INVENTORY — những gì harness đang có", "",
            f"> Sinh tự động bởi `python ~/.claude/harness/harness.py quet` lúc {bay_gio()}. **Đừng sửa tay.**",
-           "> Dùng để TRA CỨU «tổng thể có gì». Chọn công cụ theo loại việc: `DINH-TUYEN.md`.",
+           "> Dùng để TRA CỨU «tổng thể có gì». Chọn công cụ theo loại việc: `dinh-tuyen.md`.",
            "> Tên để gọi luôn lấy từ danh sách của phiên hiện tại — skill của plugin «tắt» không gọi được.", "",
            "| Nguồn | Trạng thái | Skill | Lệnh | Agent |", "| --- | --- | ---: | ---: | ---: |"]
     for ten, tt, muc in nguon:
@@ -972,8 +972,8 @@ def quet():
             if nhom:
                 out += ["", f"### {loai.capitalize()} ({len(nhom)})", ""]
                 out += [f"- `{t}` — {mt}" if mt else f"- `{t}`" for _, t, mt in nhom]
-    (GOC / "INVENTORY.md").write_text("\n".join(out) + "\n", encoding="utf-8")
-    print(f"Đã ghi {GOC / 'INVENTORY.md'}: {tong} mục.")
+    (GOC / "docs" / "inventory.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    print(f"Đã ghi {GOC / 'docs' / 'inventory.md'}: {tong} mục.")
     for ten, tt, muc in nguon:
         print(f"  {ten:<48} {tt:<22} {len(muc):>4}")
 
@@ -1288,7 +1288,7 @@ def tu_kiem_bat_buoc():
         for s in ['echo "rm -rf la lenh nguy hiem"', 'grep -n "git push" README.md', "git -C repo status"]:
             assert not phan_tich_lenh(s), f"hỏi thừa: {s!r}"
         # §11: phần luôn nạp (CLAUDE.md + `@` + rule không `paths:`) không được phình lại âm thầm.
-        hd = GOC / "codevstdio" / "CLAUDE.md"
+        hd = GOC / "workspace" / "CLAUDE.md"
         rules = [p for p in (hd.parent / ".claude" / "rules").glob("*.md") if "paths" not in doc_frontmatter(p)]
         nap = [hd] + [hd.parent / d[1:].strip() for d in hd.read_text(encoding="utf-8").splitlines() if d.startswith("@")] + rules
         assert sum(p.stat().st_size for p in nap) <= TRAN_BYTE_LUAT, "phần luôn nạp > 5 KB"
@@ -1365,7 +1365,7 @@ def tu_kiem_bat_buoc():
         assert muc_tiep_theo("# T\n" + "x" * 3000) == (("# T\n" + "x" * 3000)[:1500], False), "thiếu mục thì phải lấy 1,5 KB đầu"
         # Skill chung trong repo: description theo công thức «Dùng khi …», ≤ 300 ký tự.
         for ten in ("ghi-bai-hoc", "ban-giao-phien", "xuat-tai-lieu"):
-            mt = doc_frontmatter(GOC / "dot-claude" / "skills" / ten / "SKILL.md").get("description", "")
+            mt = doc_frontmatter(GOC / "claude-home" / "skills" / ten / "SKILL.md").get("description", "")
             assert mt.startswith("Dùng khi") and len(mt) <= 300, (ten, len(mt))
         kn = tam / "r" / "docs" / "knowledge"
         kn.mkdir(parents=True)
@@ -1707,7 +1707,7 @@ def tai_skill(url, ten=None, ghi_de=False, url_ghi=None):
 def _vi_tri(goc):
     """goc=None -> tầng lõi: liên kết trong ~/.claude/skills, danh sách trong repo harness (mang sang máy khác)."""
     if goc is None:
-        return CLAUDE_DIR / "skills", GOC / "dot-claude" / "skill-loi.txt"
+        return CLAUDE_DIR / "skills", GOC / "claude-home" / "skill-loi.txt"
     return goc / ".claude" / "skills", goc / TEP_SKILL_DUNG
 
 
@@ -1902,7 +1902,7 @@ def ghi_quan_sat_may(khoa, boi_canh):
         f"target_file: [{q(str(GOC / 'harness.py'))}]", 'siblings_checked: "none"', f"area: {q('dây ngắt ' + loai)}",
         f"date: {bay_gio()[:10]}", f"session_context: {q(boi_canh)}", 'resolved: ""', 'resolution: ""',
         'commands_verified: "none"', "---", "",
-        f"Tín hiệu máy do hook `ket-phien` ghi: dây ngắt «{loai}» (VAN-HANH.md) bật. Mỗi dòng dưới là một lần.",
+        f"Tín hiệu máy do hook `ket-phien` ghi: dây ngắt «{loai}» (docs/van-hanh.md) bật. Mỗi dòng dưới là một lần.",
         "Khi duyệt: tìm cách làm chung khiến dây bật (đọc lại, phiên dài, giao việc) và sửa skill/luật gốc.", "", dong]),
         encoding="utf-8")
     return p
@@ -1927,7 +1927,7 @@ def nhac_duyet_quan_sat():
 def skill():
     """Chạy tay: harness.py skill tim <từ khoá…> | tai <url|thư mục> [--ten=x] [--ghi-de] [--url=<github ghim>]
     | bat <tên…> | tat <tên…> | dong-bo | chi-muc | ngan-sach. Dự án = git toplevel của cwd;
-    --loi -> tầng lõi (~/.claude/skills, danh sách dot-claude/skill-loi.txt trong repo harness)."""
+    --loi -> tầng lõi (~/.claude/skills, danh sách claude-home/skill-loi.txt trong repo harness)."""
     ts = sys.argv[2:]
     lenh, tham = (ts[0] if ts else ""), [a for a in ts[1:] if not a.startswith("--")]
     co = {a.split("=")[0]: a.partition("=")[2] for a in ts[1:] if a.startswith("--")}

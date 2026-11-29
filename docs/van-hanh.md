@@ -8,7 +8,7 @@ Dựng lại ngày 10/09/2026, sau khi `~/.claude/harness/` mất trong đợt c
 
 | Tầng | Trong kiến trúc gốc | Ở máy này | Cưỡng chế bằng |
 | --- | --- | --- | --- |
-| 1 Guides | AGENTS.md, rule files, constraints | `CLAUDE.md` + 16 rule · `<repo>/AGENTS.md` · `DINH-TUYEN.md` · `NHAC-DINH-TUYEN.md` | CLAUDE.md chỉ được nạp khi cwd nằm dưới `D:\codevstdio`; hook `SessionStart` chèn bản nhắc **chỉ khi cwd nằm ngoài** (11/10 — trước đó chèn trùng ở mọi phiên) |
+| 1 Guides | AGENTS.md, rule files, constraints | `CLAUDE.md` + 16 rule · `<repo>/AGENTS.md` · `dinh-tuyen.md` · `nhac-dinh-tuyen.md` | CLAUDE.md chỉ được nạp khi cwd nằm dưới `D:\codevstdio`; hook `SessionStart` chèn bản nhắc **chỉ khi cwd nằm ngoài** (11/10 — trước đó chèn trùng ở mọi phiên) |
 | 2 Sensors | linters, tests, validators, LLM-as-judge | Cảm biến cú pháp `.py` (compile) và `.json`/`.ipynb` (parse, bắt cả BOM — §14) sau mỗi Edit/Write | `PostToolUse` → `decision: block`, lỗi đưa thẳng về agent |
 | 3 Agentic loop | plan → execute → verify → fix, retry có giới hạn, trần ngân sách, leo thang | §5 vòng đời, §7 ngắt mạch, §11 trần phiên | Dây ngắt mềm: cùng một lệnh thất bại ≥ 2 lần · mốc **60/120/200** lượt gọi · ngữ cảnh 150K token mỗi lượt · sang tệp thứ 13. **Hộp duyệt** (`PreToolUse` → `ask`, một lần mỗi mốc): ngữ cảnh **170K** token mỗi lượt (bỏ 300K ngày 15/11, hạ 200K → 170K ngày 22/11: autoCompactWindow 200K nên nén trước khi chạm 200K). `PreCompact` ghi tổng kết, `bat-dau` sau nén chèn lại việc dở của chính phiên |
 | 4 Memory | state files, artifacts, decision log | `<repo>/AGENTS.md`, `docs/knowledge/`, nhật ký phiên của repo · `vet/tong-ket/` | `SessionStart` chèn mục «Tiếp theo» của `trang_thai.md` + tóm tắt phiên trước ở cùng thư mục · `Stop` giữ lượt một lần đòi bàn giao §13 · `harness.py tim` |
@@ -20,7 +20,7 @@ Dựng lại ngày 10/09/2026, sau khi `~/.claude/harness/` mất trong đợt c
 **Khả thi.** Cả sáu tầng đều có cơ chế tương ứng trong Claude Code, và hook đã được kiểm chạy thật trong
 phiên dựng lại. Những giới hạn đã chấp nhận:
 
-- **LLM-as-judge không tự động.** Chạy mỗi lượt thì tốn token và ồn. Chỉ gọi khi cần, qua skill review ở bước REVIEW_DIFF (`DINH-TUYEN.md`).
+- **LLM-as-judge không tự động.** Chạy mỗi lượt thì tốn token và ồn. Chỉ gọi khi cần, qua skill review ở bước REVIEW_DIFF (`dinh-tuyen.md`).
 - **Cảm biến chỉ kiểm cú pháp.** Không có bộ test chung cho mọi repo. Kiểm chứng ngữ nghĩa vẫn theo `AGENTS.md`
   của từng repo (với CredX: chạy lại chuỗi dựng số).
 - **Ngân sách không chặn cứng.** Chặn giữa chừng để lại việc dở dang. Từ 11/10 mốc 200K (300K bỏ 15/11, 200K → 170K ngày 22/11) chuyển thành hộp duyệt:
@@ -37,13 +37,13 @@ phiên dựng lại. Những giới hạn đã chấp nhận:
 | Tệp | Vai trò |
 | --- | --- |
 | `harness.py` | Engine. Hook: `bat-dau` · `canh-cong` · `sau-cong-cu` · `ket-phien` · `truoc-nen`. Chạy tay: `quet` · `bao-cao` · `chi-muc` · `do-ton` · `tim` · `tu-kiem-bat-buoc` |
-| `NHAC-DINH-TUYEN.md` | Chèn vào ngữ cảnh mỗi đầu phiên và sau mỗi lần nén. **Giữ ngắn** — nó tốn ngữ cảnh |
-| `DINH-TUYEN.md` | Việc X → skill nào (soạn tay) |
-| `INVENTORY.md` | Sinh bởi `quet`, không sửa tay |
+| `docs/nhac-dinh-tuyen.md` | Chèn vào ngữ cảnh mỗi đầu phiên và sau mỗi lần nén. **Giữ ngắn** — nó tốn ngữ cảnh |
+| `docs/dinh-tuyen.md` | Việc X → skill nào (soạn tay) |
+| `docs/inventory.md` | Sinh bởi `quet`, không sửa tay |
 | `vet/` | Vết và tổng kết phiên. `loi.log` ghi lỗi nội bộ của hook (hook lỗi thì thoát 0, không làm hỏng phiên) |
 | `sao-luu/2026-09-10/` | Bản gốc của các tệp đã sửa khi dựng lại |
-| `codevstdio/.claude/rules/` | Bản thật của rules hợp đồng; `D:\codevstdio\.claude\rules` là junction trỏ về đây |
-| `codevstdio/CLAUDE.md`, `dot-claude/settings.json` | Bản chép, `githooks/pre-commit` làm mới mỗi lần commit |
+| `workspace/.claude/rules/` | Bản thật của rules hợp đồng; `D:\codevstdio\.claude\rules` là junction trỏ về đây |
+| `workspace/CLAUDE.md`, `claude-home/settings.json` | Bản chép, `git-hooks/harness/pre-commit` làm mới mỗi lần commit |
 
 ## Hook đăng ký trong `~/.claude/settings.json`
 
@@ -79,7 +79,7 @@ Bằng chứng cũ: phiên CredX 20/09 — 156 lượt, 285.133 token/lượt, 4
 định, subagent `haiku`/`sonnet` cho việc rẻ — đánh vào phần 23%; (3) gọn phần nạp cố định (luật, plugin, connector)
 — đánh vào sàn ~97K. Đo phiên đang chạy: `harness.py do-ton`; các phiên gần đây: `harness.py bao-cao`.
 
-**Bộ công cụ chốt 11/10** (giữ / bỏ và căn cứ): `DINH-TUYEN.md`. Tắt `claude-mem`, `caveman`, `ponytail`; gỡ `ecc` —
+**Bộ công cụ chốt 11/10** (giữ / bỏ và căn cứ): `dinh-tuyen.md`. Tắt `claude-mem`, `caveman`, `ponytail`; gỡ `ecc` —
 ước giảm ~10K token mỗi lượt. **Người dùng tự tắt trong claude.ai → Cài đặt:** 6 plugin đồng bộ (`legal`, `finance`,
 `data`, `productivity`, `engineering`, `cowork-plugin-management`; 17 MCP chờ đăng nhập, `definite` hỏng) và connector
 Claude Docs — thêm ~4,6K. Giữ Google Drive (40 lượt dùng). 15/11: `superpowers` + `ponytail` **bắt buộc** khi làm dự án — luật «1%» áp dụng lại cho hai plugin này (§5, §11).
@@ -154,7 +154,7 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
 - **Ngân sách danh sách skill** (đọc từ `claude.exe` 2.1.x): cửa sổ × 4 ký tự × 1% — 1M → 40.000, 200K → 8.000; mỗi mô
   tả cắt ở 1.536 ký tự; vượt thì Claude Code cắt mô tả (chỉnh: `skillListingBudgetFraction`, `skillListingMaxDescChars`
   trong settings, hoặc env `SLASH_COMMAND_TOOL_CHAR_BUDGET`). Đo 30/11: đang nạp ~22K ký tự.
-- **3 tầng:** lõi `~/.claude/skills` (junction vào `dot-claude/skills/`) · kho `~/.claude/kho-skill/` (ngoài thư mục tự
+- **3 tầng:** lõi `~/.claude/skills` (junction vào `claude-home/skills/`) · kho `~/.claude/kho-skill/` (ngoài thư mục tự
   quét, 0 token, `CHI_MUC.tsv`) · dự án `<repo>/.claude/skills/<tên>` (junction tới kho, giấu bằng `.git/info/exclude`,
   danh sách ghim commit ở `<repo>/.claude/skill-dung.txt` — commit tệp này để máy khác `skill dong-bo`).
 - Không tải hàng loạt: skill `find-skills` tra kho → tự tìm GitHub/skills.sh/web → hỏi một dòng → `skill tai` → soát →
@@ -166,7 +166,7 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
 - **Plugin superpowers + ponytail tắt (30/11, đảo quyết định 15/11):** bỏ ~10 KB SessionStart (≈2,5K token) ở mỗi phiên
   và sau mỗi lần nén. 21 skill của hai plugin chép từ cache vào kho; 12 skill dùng thật (đếm lệnh gọi Skill trong
   transcript: verification-before-completion 259, test-driven-development 55, executing-plans 36, ponytail-review 35,
-  writing-plans 33, brainstorming 21…) bật tầng lõi bằng `skill bat --loi`, danh sách ở `dot-claude/skill-loi.txt`;
+  writing-plans 33, brainstorming 21…) bật tầng lõi bằng `skill bat --loi`, danh sách ở `claude-home/skill-loi.txt`;
   máy mới `cai-dat.ps1` chạy `skill dong-bo --loi`. Tên skill giờ không còn tiền tố `superpowers:` / `ponytail:`.
   Mất: agent `superpowers:code-reviewer` (dùng `tham-dinh`), cập nhật tự động (cập nhật = `skill tai … --ghi-de`).
   Nguồn ponytail ghim `HEAD` (không có commit trong cache) — `dong-bo` ở máy khác lấy bản mới nhất.
@@ -186,7 +186,7 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
 - Xem các phiên gần đây: `python ~/.claude/harness/harness.py bao-cao [số phiên]`
 - Tra xuyên dự án (mọi `D:\codevstdio\repo\*\docs\knowledge\**` + `vet/tong-ket/`): `python ~/.claude/harness/harness.py tim <từ khoá> [từ khoá …]`
   — dòng phải chứa mọi từ khoá, không phân biệt hoa thường, tối đa 30 dòng `tệp:dòng: đoạn`.
-- Sau khi cài / gỡ plugin: `python ~/.claude/harness/harness.py quet`, rồi soát lại `DINH-TUYEN.md`.
+- Sau khi cài / gỡ plugin: `python ~/.claude/harness/harness.py quet`, rồi soát lại `dinh-tuyen.md`.
 - Chỉnh ngưỡng dây ngắt: sửa các hằng số ở đầu `harness.py`.
 - Tắt tạm mọi hook: thêm `"disableAllHooks": true` vào `settings.json`.
 - Tắt từng cổng quy trình (để có nhánh «tắt» khi đo): đặt `"HARNESS_TAT": "superpowers,doc-lon"` trong khối `env` của
@@ -199,10 +199,10 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
 - **Sao lưu git (16/11/2026).** Thư mục này là repo git private. Repo public, nên ngoài git: `vet/`, `__pycache__/`,
   `sao-luu/` (bản cũ, có tài liệu dự án khác — chỉ giữ trên máy). Sao lưu: `git -C ~/.claude/harness add -A`, rồi `commit`, rồi `push`.
   Máy mới, theo thứ tự:
-  1. `git clone <url repo> ~/.claude/harness` rồi `git -C ~/.claude/harness config core.hooksPath githooks`.
-  2. PowerShell: `New-Item -ItemType Junction -Path D:\codevstdio\.claude\rules -Target $HOME\.claude\harness\codevstdio\.claude\rules`.
-  3. Chép `codevstdio/CLAUDE.md` sang `D:\codevstdio\`.
-  4. Gộp khối `hooks`, `permissions`, `autoMode` từ `dot-claude/settings.json` vào `~/.claude/settings.json`.
+  1. `git clone <url repo> ~/.claude/harness` rồi `git -C ~/.claude/harness config core.hooksPath git-hooks/harness`.
+  2. PowerShell: `New-Item -ItemType Junction -Path D:\codevstdio\.claude\rules -Target $HOME\.claude\harness\workspace\.claude\rules`.
+  3. Chép `workspace/CLAUDE.md` sang `D:\codevstdio\`.
+  4. Gộp khối `hooks`, `permissions`, `autoMode` từ `claude-home/settings.json` vào `~/.claude/settings.json`.
   5. `python ~/.claude/harness/harness.py tu-kiem-bat-buoc`.
 - **Đường dẫn plugin.** `plugins/installed_plugins.json` và `known_marketplaces.json` từng trỏ vào
   `C:\Users\adc`; đã đổi sang `dell` (bản gốc nằm ở `sao-luu/`). Nếu chuyển máy lần nữa thì làm lại phép thay
@@ -241,7 +241,7 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
   `docs/16-hoc-tu-ma-nguon-mo.md` (`CLAUDE.md` trỏ `~/.claude/harness/docs/…`, +23 byte). Tự nạp đầu phiên
   16.207 → 11.522 byte (−4.685, ~−2,5K token) — **chưa kiểm ở phiên mới**. (2) `harness.py`: `traceback` (~95 ms) và
   `statistics` (~29 ms) nạp ngay trong `main()` / `do_cong()`; `canh-cong` trung vị 10 lần **318 → 209 ms** (−109 ms),
-  `loi.log` không thêm dòng. (3) `NHAC-DINH-TUYEN.md`: «200K» → 170K cho khớp `MOC_CONG_NGU_CANH`. Ghi chú: ngân sách mặc
+  `loi.log` không thêm dòng. (3) `nhac-dinh-tuyen.md`: «200K» → 170K cho khớp `MOC_CONG_NGU_CANH`. Ghi chú: ngân sách mặc
   định 11.000 của `kiem_luat.py` đã vượt 499 byte từ đợt rút gọn (số chốt 11.499), nay 522.
 - **22/11 (đợt 2, MedicalGraph):** `AGENTS.md` 8.881 → 7.915 byte (−966): bỏ câu trùng §9/§11/§12 và dòng lịch sử;
   dãy «số nhớ sẵn» chuyển nguyên văn sang `docs/knowledge/bai_hoc_du_an.md` §5.5 (số đã có ở `so_lieu_chot.json`).
@@ -260,7 +260,7 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
   (5) `bat-dau` cảnh báo khi `D:\codevstdio\CLAUDE.md` thiếu hoặc lệch bản gốc.
 - **15/11 (đợt 3, 5 sửa):** `permissions.deny`/`ask` native trong `settings.json` (chặn sửa `.env`/khoá, hỏi trước
   `git push`/`reset --hard`/`clean`/`rebase`/`branch -D`/`rm -r`, đọc `.env`) — lớp chắn không phụ thuộc hook fail-open;
-  `autoMode.environment` tin mọi repo dưới `D:\codevstdio\repo\`; `NHAC-DINH-TUYEN.md` thêm dòng phân định định dạng;
+  `autoMode.environment` tin mọi repo dưới `D:\codevstdio\repo\`; `nhac-dinh-tuyen.md` thêm dòng phân định định dạng;
   bỏ mốc 300K (không bao giờ chạm vì autoCompactWindow 200K); `main()` ép stdout/stderr UTF-8 (trước đó lệnh chạy tay
   im lặng do cp1252). Bản trước: `sao-luu/2026-11-15/truoc-5-sua/`.
 - **15/11 (bộ nhớ dài hạn, không gọi LLM, chỉ stdlib — `claude-mem` vẫn TẮT):** `ket-phien` giữ lượt một lần khi phiên đã
@@ -270,10 +270,10 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
   `bat-dau` ở trong repo chèn ≤ ~15 dòng: mục «Tiếp theo/Next» của `trang_thai.md` (không có thì 1,5 KB đầu), cảnh báo
   khi `trang_thai.md` > 6 KB hoặc thiếu `AGENTS.md`/`trang_thai.md`, đường dẫn đọc thêm; tóm tắt phiên trước thêm yêu cầu
   cuối và tệp đã ghi. Lệnh mới `tim`. Hạn chế: tệp ghi qua Bash không được theo dõi. Bản trước: `sao-luu/2026-11-15/truoc-bo-nho/`.
-- **11/10: tắt `claude-mem`, `caveman`, `ponytail`; gỡ hẳn `ecc`** (lý do: `DINH-TUYEN.md` mục «Đã TẮT / GỠ»);
+- **11/10: tắt `claude-mem`, `caveman`, `ponytail`; gỡ hẳn `ecc`** (lý do: `dinh-tuyen.md` mục «Đã TẮT / GỠ»);
   effort mặc định Opus `xhigh` → `high`.
   Bản trước khi sửa: `sao-luu/2026-10-11/`.
 - **CodeGraph.** CLI đã mất, nên hook `codegraph prompt-hook` bị gỡ khỏi `UserPromptSubmit` (trước đó nó lỗi
   ở mỗi lượt). Cài lại CLI thì thêm lại một nhóm `UserPromptSubmit` gọi `codegraph prompt-hook`.
-- **Không khôi phục được:** nội dung cũ của `DINH-TUYEN.md` / `INVENTORY.md` (343 mục) và các script `.ps1`
+- **Không khôi phục được:** nội dung cũ của `dinh-tuyen.md` / `inventory.md` (343 mục) và các script `.ps1`
   cũ. Bộ hiện tại được soạn lại từ đặc tả trong rule 11 và từ bộ plugin đang có.

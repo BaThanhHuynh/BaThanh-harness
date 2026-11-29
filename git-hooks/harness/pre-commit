@@ -1,24 +1,24 @@
 #!/bin/sh
 # Junction chỉ nối được thư mục, nên hai tệp lẻ này được chép vào repo trước mỗi commit.
-mkdir -p dot-claude
-cp /d/codevstdio/CLAUDE.md codevstdio/CLAUDE.md
-cp "$HOME/.claude/settings.json" dot-claude/settings.json
+mkdir -p claude-home
+cp /d/codevstdio/CLAUDE.md workspace/CLAUDE.md
+cp "$HOME/.claude/settings.json" claude-home/settings.json
 
 # Skill tự cài (bỏ skills/synced: Anthropic tự đồng bộ theo tài khoản), mod tự viết, danh sách plugin.
 # Skill nối junction vào repo (cai-dat.ps1) thì repo là nguồn: bỏ qua — xoá nó là xoá nguồn. Chỉ bản chép thật trên máy
-# được xoá rồi chép lại. ponytail: bản chép gỡ khỏi máy không tự biến mất khỏi repo, xoá tay dot-claude/skills/<tên>.
-rm -rf dot-claude/dev-mods
-mkdir -p dot-claude/skills dot-claude/dev-mods dot-claude/plugins
+# được xoá rồi chép lại. ponytail: bản chép gỡ khỏi máy không tự biến mất khỏi repo, xoá tay claude-home/skills/<tên>.
+rm -rf claude-home/dev-mods
+mkdir -p claude-home/skills claude-home/dev-mods claude-home/plugins
 for s in "$HOME"/.claude/skills/*/; do
   n=$(basename "$s")
   [ "$n" = synced ] || [ -L "${s%/}" ] || [ -z "$(ls -A "$s")" ] && continue
-  rm -rf "dot-claude/skills/$n" && cp -r "$s" dot-claude/skills/
+  rm -rf "claude-home/skills/$n" && cp -r "$s" claude-home/skills/
 done
-cp -r "$HOME"/.claude/dev-mods/*/* dot-claude/dev-mods/ 2>/dev/null
-cp "$HOME/.claude/plugins/installed_plugins.json" "$HOME/.claude/plugins/known_marketplaces.json" dot-claude/plugins/
+cp -r "$HOME"/.claude/dev-mods/*/* claude-home/dev-mods/ 2>/dev/null
+cp "$HOME/.claude/plugins/installed_plugins.json" "$HOME/.claude/plugins/known_marketplaces.json" claude-home/plugins/
 
 # MCP nằm trong ~/.claude.json (tệp đó có thông tin tài khoản → không chép nguyên). Chỉ trích mcpServers, che env/headers.
-python -I - "$HOME/.claude.json" > dot-claude/mcp-servers.json <<'EOF'
+python -I - "$HOME/.claude.json" > claude-home/mcp-servers.json <<'EOF'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 nguon = {"(user)": d.get("mcpServers") or {}}
@@ -32,7 +32,7 @@ for may in nguon.values():
 print(json.dumps({p: s for p, s in nguon.items() if s}, indent=2, ensure_ascii=False))
 EOF
 
-git add codevstdio/CLAUDE.md dot-claude
+git add workspace/CLAUDE.md claude-home
 
 # Quét bí mật SAU git add: tệp vừa chép từ ~/.claude cũng nằm trong diff được quét.
 python -I harness.py quet-commit || exit 2

@@ -2,14 +2,14 @@
 
 > Bảng **chung** cho mọi repo; việc riêng của repo nằm ở `<repo>/AGENTS.md` — đọc **trước** bảng này.
 > Tên dưới đây là ảnh chụp 11/10/2026; muốn gọi thì lấy tên từ danh sách skill của **phiên này**.
-> **Skill gọi khi khớp việc** (29/11/2026 đảo quyết định «bắt buộc» ngày 15/11 — lý do ở `VAN-HANH.md` mục «Quota»): ô
+> **Skill gọi khi khớp việc** (29/11/2026 đảo quyết định «bắt buộc» ngày 15/11 — lý do ở `van-hanh.md` mục «Quota»): ô
 > «Gọi» là gợi ý khi việc khớp, không bắt buộc; luật «1%» của using-superpowers không áp dụng. `brainstorming` /
 > `writing-plans` chỉ cho việc mới hoặc chạm nhiều tệp.
-> Skill cấp quy trình, không cấp quyền (§12). Đừng đọc `INVENTORY.md` để chọn skill — danh sách đã có trong ngữ cảnh.
+> Skill cấp quy trình, không cấp quyền (§12). Đừng đọc `inventory.md` để chọn skill — danh sách đã có trong ngữ cảnh.
 
 ## Bộ đang bật — chốt 11/10/2026
 
-Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và chi phí nạp mỗi lượt — `VAN-HANH.md` mục «Quota».
+Căn cứ: số lần dùng thật trong transcript từ 01/09 (45 phiên) và chi phí nạp mỗi lượt — `van-hanh.md` mục «Quota».
 
 | Nguồn | Dùng thật | Giữ vì |
 | --- | --- | --- |

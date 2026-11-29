@@ -6,7 +6,7 @@ thật của tác giả.
 
 - **Một tệp Python duy nhất** (`harness.py`, ~950 dòng), chỉ dùng thư viện chuẩn, không phụ thuộc ngoài.
 - **Gắn vào Claude Code qua hook** (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`).
-- **Hợp đồng bằng văn bản** (`codevstdio/CLAUDE.md` lõi ≤ 5 KB + 2 rule nạp theo `paths:` trong `codevstdio/.claude/rules/` + §16 ở `docs/`) nói agent *phải* làm gì;
+- **Hợp đồng bằng văn bản** (`workspace/CLAUDE.md` lõi ≤ 5 KB + 2 rule nạp theo `paths:` trong `workspace/.claude/rules/` + §16 ở `docs/huong-dan/`) nói agent *phải* làm gì;
   harness **cưỡng chế** những điều văn bản không tự làm được.
 - **Fail-open:** lỗi nội bộ của hook được ghi vào log và thoát mã 0. Harness hỏng không bao giờ làm hỏng phiên làm việc.
 
@@ -37,7 +37,7 @@ Ngoài chi phí còn ba rủi ro: agent **quên** việc dở giữa các phiên
 | 6. Quan sát | Vết từng lượt gọi, tổng kết token mỗi phiên | `vet/phien/*.jsonl`, `vet/tong-ket/*.json`, lệnh `bao-cao`, `do-ton` |
 
 Thêm một cổng quy trình: `Stop` giữ lượt lại (mỗi đợt một lần) nếu đã sửa tệp mà chưa chạy bước kiểm chứng. Cổng «gọi
-skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026 (lý do ở `VAN-HANH.md`).
+skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026 (lý do ở `docs/van-hanh.md`).
 
 ## Quyết định thiết kế đáng chú ý
 
@@ -53,20 +53,37 @@ skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026 (l�
 ## Cấu trúc repo
 
 ```
-harness.py                  engine: 4 lệnh hook + lệnh chạy tay
-NHAC-DINH-TUYEN.md          bản nhắc chèn đầu phiên (giữ ngắn — nó tốn ngữ cảnh)
-DINH-TUYEN.md               bảng «việc X → skill nào», kèm căn cứ giữ / bỏ từng plugin
-INVENTORY.md                danh mục skill/plugin, sinh bởi `harness.py quet`
-VAN-HANH.md                 ghi chú vận hành: số đo quota, lịch sử thay đổi, cách khôi phục
-codevstdio/CLAUDE.md        hợp đồng lõi ≤ 5 KB, nhãn §1–16, không @import (bản chép)
-codevstdio/.claude/rules/   2 rule nạp theo `paths:`: tri-thuc.md (§12), windows-shell.md (§14); 15 rule cũ ở docs/luu-tru/rules-2026-11-29/
-dot-claude/settings.json    cấu hình Claude Code: đăng ký hook, quyền, biến môi trường (bản chép)
-dot-claude/agents/          3 subagent ghim model: quet-ma (Haiku), tho-code (Sonnet), tham-dinh (Opus) — nối vào ~/.claude/agents
-dot-claude/skills/          skill chung, mỗi skill một junction vào ~/.claude/skills (`_TEMPLATE` là mẫu, không cài; bỏ skills/synced — Anthropic tự đồng bộ)
-dot-claude/plugins/         danh sách plugin + marketplace đã cài, để cài lại
-dot-claude/dev-mods/        mod Claude Code tự viết
-dot-claude/mcp-servers.json máy chủ MCP theo dự án, trích từ ~/.claude.json, đã che env/headers
-githooks/pre-commit         trước mỗi commit tự chép CLAUDE.md, settings.json, skill, plugin, mod, MCP vào repo
+README.md                    cửa vào: harness là gì, cấu trúc, cài đặt
+cai-dat.ps1                  cài / nối lại trên máy mới (chạy lại vô hại)
+harness.py                   engine: lệnh hook + lệnh chạy tay (hook trong settings.json trỏ thẳng vào tệp này)
+
+workspace/                   → nằm ở D:\codevstdio (thư mục chứa mọi dự án)
+  CLAUDE.md                  hợp đồng lõi ≤ 5 KB, nhãn §1–16, không @import (bản chép)
+  .claude/rules/             2 rule nạp theo `paths:`: tri-thuc.md (§12), windows-shell.md (§14) — junction từ D:\codevstdio\.claude\rules
+
+claude-home/                 → nằm ở ~/.claude (cấu hình Claude Code của người dùng)
+  settings.json              đăng ký hook, quyền, biến môi trường (bản chép)
+  agents/                    3 subagent ghim model: quet-ma (Haiku), tho-code (Sonnet), tham-dinh (Opus) — junction từ ~/.claude/agents
+  skills/                    skill tự viết, mỗi skill một junction vào ~/.claude/skills (`_TEMPLATE` là mẫu, không cài)
+  skill-loi.txt              danh sách skill tầng lõi lấy từ kho
+  plugins/                   danh sách plugin + marketplace đã cài, để cài lại
+  dev-mods/                  mod Claude Code tự viết
+  mcp-servers.json           máy chủ MCP theo dự án, trích từ ~/.claude.json, đã che env/headers
+
+git-hooks/
+  harness/pre-commit         hook của chính repo này: chép CLAUDE.md, settings.json, skill, plugin, mod, MCP vào repo rồi quét bí mật
+  template/hooks/pre-commit  mẫu init.templateDir: mọi repo dự án tự có hook quét bí mật
+
+docs/
+  van-hanh.md                ghi chú vận hành: số đo quota, lịch sử thay đổi, cách khôi phục
+  dinh-tuyen.md              bảng «việc X → skill nào», kèm căn cứ giữ / bỏ từng plugin
+  nhac-dinh-tuyen.md         bản nhắc chèn đầu phiên ngoài D:\codevstdio (giữ ngắn — nó tốn ngữ cảnh)
+  inventory.md               danh mục skill/plugin, sinh bởi `harness.py quet` — đừng sửa tay
+  huong-dan/                 tài liệu tham chiếu: §16 học từ mã nguồn mở, mẫu AGENTS.md
+  thiet-ke/                  quyết định, spec, kế hoạch theo ngày (bản ghi lịch sử — đường dẫn bên trong là cấu trúc cũ)
+  luu-tru/                   bản cũ đã thay (15 rule trước 29/11)
+
+vet/, sao-luu/               dữ liệu máy sinh khi chạy (không vào git)
 ```
 
 ## Cài đặt
@@ -86,10 +103,10 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 `D:\codevstdio\.claude\rules`, chép `CLAUDE.md`, bật git hook, chép skill tự cài, chép `settings.json`
 (đổi đường dẫn sang HOME máy mới), rồi tự kiểm. Còn làm tay:
 
-- `settings.json` đã có sẵn → gộp tay khối `hooks`/`permissions` từ `dot-claude/settings.json`.
+- `settings.json` đã có sẵn → gộp tay khối `hooks`/`permissions` từ `claude-home/settings.json`.
 - Plugin: chạy trong Claude Code các lệnh `/plugin marketplace add …` và `/plugin install …` mà script in ra.
-- MCP: thêm bằng `claude mcp add` theo `dot-claude/mcp-servers.json`, điền lại các giá trị `<dien-tay>`.
-- Mod: chép `dot-claude/dev-mods/*` vào `~/.claude/dev-mods/<id>/` nếu cần.
+- MCP: thêm bằng `claude mcp add` theo `claude-home/mcp-servers.json`, điền lại các giá trị `<dien-tay>`.
+- Mod: chép `claude-home/dev-mods/*` vào `~/.claude/dev-mods/<id>/` nếu cần.
 
 ## Lệnh chạy tay
 
@@ -99,7 +116,7 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 | `harness.py do-cong` | Mỗi cổng: số lần bắn, số phiên bị bắn, số lần tắt, số lần sau đó chạy được, trung vị lượt vòng |
 | `harness.py do-ton` | Đo chi phí ngữ cảnh của phiên đang chạy |
 | `harness.py tim <từ khoá…>` | Tra xuyên mọi dự án trong `docs/knowledge/` và tổng kết phiên |
-| `harness.py quet` | Quét skill/plugin đang cài, sinh `INVENTORY.md` |
+| `harness.py quet` | Quét skill/plugin đang cài, sinh `docs/inventory.md` |
 | `harness.py tu-kiem-bat-buoc` | Tự kiểm các cổng bắt buộc |
 | `harness.py skill tim <từ khoá…>` | Tra kho skill `~/.claude/kho-skill/` (chỉ tên + mô tả ≤160 ký tự) |
 | `harness.py skill tai <github-url>` | Tải đúng một thư mục skill về kho, ghim commit, in dòng cần soát |

@@ -1,7 +1,7 @@
 # INVENTORY — những gì harness đang có
 
-> Sinh tự động bởi `python ~/.claude/harness/harness.py quet` lúc 2026-11-30T01:35:29. **Đừng sửa tay.**
-> Dùng để TRA CỨU «tổng thể có gì». Chọn công cụ theo loại việc: `DINH-TUYEN.md`.
+> Sinh tự động bởi `python ~/.claude/harness/harness.py quet` lúc 2026-11-30T02:06:34. **Đừng sửa tay.**
+> Dùng để TRA CỨU «tổng thể có gì». Chọn công cụ theo loại việc: `dinh-tuyen.md`.
 > Tên để gọi luôn lấy từ danh sách của phiên hiện tại — skill của plugin «tắt» không gọi được.
 
 | Nguồn | Trạng thái | Skill | Lệnh | Agent |
@@ -10,6 +10,7 @@
 | claude-mem@thedotmack 17.0.2 | tắt | 30 | 0 | 0 |
 | mattpocock-skills@claude-plugins-official 1.3.1 | tắt | 0 | 0 | 0 |
 | ponytail@ponytail 4.9.0 | tắt | 6 | 0 | 0 |
+| pyright-lsp@claude-plugins-official 1.0.0 | tắt | 0 | 0 | 0 |
 | superpowers@claude-plugins-official 7.0.2 | tắt | 15 | 0 | 0 |
 | ~/.claude (người dùng) | bật | 17 | 0 | 3 |
 
