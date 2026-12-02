@@ -143,6 +143,21 @@ biến `CLAUDE_CODE_EFFORT_LEVEL` thắng mọi nguồn. Hiện `claude-opus-5-5
 `high`/`xhigh` tay khi lập kế hoạch hay gỡ lỗi khó. **29/11: người dùng chọn giữ `high`** — không sửa
 `~/.claude/settings.json`; `ty_le_ra` ở Task 8 (06/12) so với mốc trên mà không có thay đổi effort.
 
+### Cỡ báo cáo subagent trả về cha (02/12/2026, Claude Code desktop)
+
+**Mục tiêu:** brief trỏ `tệp:dòng`, subagent trả checklist + `diff --stat` thay vì đổ log (khuôn trong
+`claude-home/agents/*.md`). Đo bằng `do-ton --tong` → `ket_qua_trung_vi` (ký tự, khối Subagent).
+
+**Bẫy đo — agent nền:** Agent chạy nền thì `tool_result` của `Agent` ở transcript cha chỉ là «Async agent launched…»;
+báo cáo thật nằm trong transcript subagent (`*/*/subagents/agent-*.jsonl`) ở `tool_use` **`SubagentHandback`**,
+trường `input.message` — không phải text tin assistant cuối. Chỉ đếm text cho trung vị 30 ký tự (sai); đếm cả
+`SubagentHandback` cho 7.161. Loại agent nằm ở `agent-*.meta.json` → `agentType`. Rào chắn: assert `kq(4, …) == 7`
+trong tự kiểm `harness.py`. Kiểm tra cũ không bắt được vì fixture chỉ có tin text; con số thấp bất thường là dấu hiệu.
+
+**Mốc trước khuôn mới (7 ngày đến 02/12, trung vị / lớn nhất, ký tự):** tham-dinh 19.419 / 21.525 (n=5) · quet-ma
+13.114 / 13.563 (n=2) · Explore 12.173 / 18.924 (n=3) · general-purpose 5.361 / 11.173 (n=10) · tho-code 2.686 / 4.264
+(n=2). Lần đầu `tho-code` theo khuôn mới: ~1.100 ký tự. Đo lại ~09/12; tham-dinh và quet-ma là chỗ cần giảm nhất.
+
 ## MCP server dùng chung
 
 - 11/10/2026: `~/.claude.json` → `mcpServers` **rỗng** — `playwright` (cài 13/09) không còn. Duyệt web dùng trình

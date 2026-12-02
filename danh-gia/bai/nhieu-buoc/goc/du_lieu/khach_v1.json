@@ -1,0 +1,7 @@
+[
+  {"ho_ten": "Nguyễn Văn An", "sdt": "0901 234 567", "ngay_sinh": "05/03/1990", "hang": "vang"},
+  {"ho_ten": "Trần Thị Bình", "sdt": "+84 912-345-678", "ngay_sinh": "1985-12-01", "hang": "VIP"},
+  {"ho_ten": "  Lê   Minh  ", "sdt": "", "ngay_sinh": "7/3/2001", "hang": "thuong"},
+  {"ho_ten": "Cher", "sdt": "84987654321", "ngay_sinh": "20/05/1946", "hang": "Vang"},
+  {"ho_ten": "Phạm Hoàng Gia Huy", "sdt": "(028) 3823 4567", "ngay_sinh": "31/12/1999", "hang": "thuong "}
+]

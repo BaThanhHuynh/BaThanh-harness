@@ -74,6 +74,9 @@ NGUONG_DOC_LON = 60_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đ�
 NGUONG_NOTEBOOK = 20_000  # byte. Read .ipynb trả cả tệp, bỏ qua offset/limit (29/11: limit=1 vẫn trả 42K ký tự)
 NGUONG_GIAO_VIEC = 10  # lượt đọc/tìm liền ở phiên chính -> gợi ý giao quet-ma (29/11: MedicalGraph 166 Bash, 1 subagent)
 CONG_CU_DOC = ("Read", "Grep", "Glob", "Bash", "PowerShell")
+BAN_NANG = GOC / "vet" / "ban-nang.json"  # bản năng lỗi -> cách sửa (ở máy, không vào git — có lệnh dự án)
+NGUONG_NHAC_BAN_NANG = 3  # số bản năng độ tin cao chưa nâng -> nhắc /rut-ban-nang đầu phiên
+NGUONG_MCP = 3  # máy chủ MCP bật cùng lúc ở một repo; hơn -> nhắc đầu phiên (ECC: MCP bật sẵn là nguồn phình nạp đầu phiên)
 DUOI_NHI_PHAN = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp")  # Read tự thu nhỏ. PDF không: đo 25/11 một lần đọc ~70K token
 NGUONG_DOC_LAI = 2  # Read cùng tham số, tệp chưa đổi, đã 2 lần từ lần nén cuối -> chặn lần 3 (đo 25/11: một tệp đọc 130 lần)
 
@@ -106,7 +109,22 @@ VO_SHELL = {"bash", "sh", "cmd", "powershell", "pwsh"}
 CO_VO_SHELL = {"-c", "-command", "/c"}
 THONG_DICH = VO_SHELL | {"iex", "invoke-expression", "eval", "source", "xargs"}  # có mặt -> tham số lệnh dữ liệu cũng là lệnh
 # Cổng quy trình tắt được bằng HARNESS_TAT=a,b (để có nhánh «off» khi đo); bi-mat-*, pha-huy thì không.
-CONG_TAT_DUOC = ("doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-thuc", "cho-ngu")
+CONG_TAT_DUOC = ("doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-thuc", "cho-ngu", "gian-lan")
+# Cổng gian-lan (01/12, ý từ ECC config-protection): chặn «chữa cháy cho qua kiểm» bằng cách nới chuẩn thay vì sửa mã.
+MAU_CAU_HINH_KIEM = re.compile(r"pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc|\.?ruff\.toml|\.flake8|\.?mypy\.ini"
+                               r"|pyrightconfig\.json|\.pylintrc|\.eslintrc.*|eslint\.config\.\w+|\.prettierrc.*"
+                               r"|tsconfig.*\.json|(jest|vitest|karma|playwright)\.config\.\w+|\.golangci\.\w+"
+                               r"|\.pre-commit-config\.ya?ml|\.markdownlint.*")
+MAU_TOOL_TOML = re.compile(r"^\[tool\.(?:pytest|ruff|mypy|coverage|black|isort|pyright|pylint)[^\]]*\][^\[]*", re.M)
+MAU_TEP_TEST = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)(test_[^/]*\.py|[^/]*_test\.(py|go)|[^/]*\.(test|spec)\.[cm]?[jt]sx?)$")
+MAU_BO_QUA_TEST = re.compile(r"pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\(|unittest\.skip|\.skip\(|\bx(it|describe|test)\("
+                             r"|\.only\(|\bt\.Skip(Now)?\(")
+MAU_ASSERT = re.compile(r"\bassert\b|\bexpect\(|self\.assert\w+\(|\bassert\.\w+\(|\bt\.(Error|Fatal)f?\(")
+MAU_NEN_LOI = re.compile(r"#\s*noqa|#\s*type:\s*ignore|#\s*pragma:\s*no\s*cover|pylint:\s*disable|@ts-(ignore|nocheck|expect-error)"
+                         r"|eslint-disable|//\s*nolint", re.I)
+DUOI_MA = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go"}
+MAU_BO_HOOK_GIT = re.compile(r"\bgit\s+(commit|push|merge)\b[^;&|\n]*\s(--no-verify|-n\b)|\bSKIP=\S+[^;&|\n]*\bgit\s+commit"
+                             r"|\bHUSKY=0\b", re.I)
 MAU_PIP = re.compile(r"\bpip3?(\.exe)?\s+install\b|-m\s+pip\s+install\b", _I)
 MAU_CO_VENV = re.compile(r"venv|conda|virtualenv|\buv\s+pip\b", _I)
 # §11: vòng `sleep N` chờ tệp output của tác vụ nền — mỗi vòng là một lượt gọi gửi lại cả ngữ cảnh (29/11: lệnh nền tự báo khi xong).
@@ -301,8 +319,65 @@ def quyet_dinh(vao, cong, loai, ly_do):
 
 def canh_cong():
     vao = doc_dau_vao()
-    if not cong_quyen(vao) and not cong_cho_ngu(vao) and not cong_doc_lon(vao):
+    if not cong_quyen(vao) and not cong_gian_lan(vao) and not cong_cho_ngu(vao) and not cong_doc_lon(vao):
         cong_ngu_canh(vao)
+
+
+def noi_dung_sau(ten, tham_so, cu):
+    """Nội dung tệp sau lượt Edit/MultiEdit/Write (chưa ghi) — để so với `cu`."""
+    if ten == "Write":
+        return tham_so.get("content", "")
+    moi = cu
+    for e in tham_so.get("edits") or [tham_so]:
+        o, n = e.get("old_string", ""), e.get("new_string", "")
+        moi = moi.replace(o, n) if e.get("replace_all") else moi.replace(o, n, 1)
+    return moi
+
+
+def _dem(mau, s):
+    return len(mau.findall(s))
+
+
+def ly_do_gian_lan(p, cu, moi):
+    """Các lý do lượt ghi này giống «chữa cháy cho qua kiểm» (ECC config-protection). [] = sạch."""
+    ten, duoi, ly_do = Path(p).name.lower(), Path(p).suffix.lower(), []
+    pp = p.replace("\\", "/").lower()
+    if cu and cu != moi and (MAU_CAU_HINH_KIEM.fullmatch(ten) or "/.github/workflows/" in pp):
+        ly_do.append(f"sửa cấu hình lint/test/CI `{ten}`")
+    if ten == "pyproject.toml" and MAU_TOOL_TOML.findall(cu) != MAU_TOOL_TOML.findall(moi):
+        ly_do.append("sửa mục [tool.pytest|ruff|mypy|coverage…] trong pyproject.toml")
+    if MAU_TEP_TEST.search(pp):
+        if _dem(MAU_BO_QUA_TEST, moi) > _dem(MAU_BO_QUA_TEST, cu):
+            ly_do.append("thêm skip/xfail/.only vào test")
+        if cu and _dem(MAU_ASSERT, moi) < _dem(MAU_ASSERT, cu):
+            ly_do.append(f"bớt assert/expect trong test ({_dem(MAU_ASSERT, cu)} → {_dem(MAU_ASSERT, moi)})")
+    if duoi in DUOI_MA and _dem(MAU_NEN_LOI, moi) > _dem(MAU_NEN_LOI, cu):
+        ly_do.append("thêm dòng nén cảnh báo (noqa / type: ignore / @ts-ignore / eslint-disable…)")
+    return ly_do
+
+
+def cong_gian_lan(vao):
+    """Hook bảo vệ chuẩn kiểm: sửa cấu hình lint/test, thêm skip, bớt assert, nén cảnh báo, commit --no-verify -> hỏi.
+    Hỏi chứ không chặn: có lúc đổi cấu hình là đúng việc — người dùng quyết; chạy tự động (-p) thì hỏi = không làm."""
+    ten, tham_so = vao.get("tool_name", ""), vao.get("tool_input") or {}
+    if ten in CONG_CU_LENH:
+        lenh = tham_so.get("command", "")
+        if MAU_BO_HOOK_GIT.search(lenh):
+            return quyet_dinh(vao, "gian-lan", "ask", "[HARNESS gian-lan] Lệnh bỏ qua git hook (--no-verify / SKIP= / "
+                              "HUSKY=0) — hook kiểm là chuẩn chung, chỉ bỏ khi người dùng duyệt lần này.")
+        return False
+    p = duong_dan_tep(tham_so)
+    if ten not in ("Edit", "MultiEdit", "Write") or not p or not la_tep_du_an(p):
+        return False
+    try:
+        cu = Path(p).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        cu = ""
+    ly_do = ly_do_gian_lan(p, cu, noi_dung_sau(ten, tham_so, cu))
+    if not ly_do:
+        return False
+    return quyet_dinh(vao, "gian-lan", "ask", f"[HARNESS gian-lan] {'; '.join(ly_do)}. Nếu để test/lint «qua» thì đây là "
+                      "che lỗi (§7) — sửa mã thay vì nới chuẩn. Chỉ làm khi người dùng duyệt, kèm lý do trong báo cáo.")
 
 
 def _ten(t):
@@ -507,6 +582,8 @@ def sau_cong_cu():
         ban_ghi["tep"] = tep
     if not ok and ten in CONG_CU_LENH and MAU_SANDBOX.search(str(vao.get("error") or "")):
         ban_ghi["sandbox"] = True
+    if not ok:
+        ban_ghi["loi"] = che_bi_mat(str(vao.get("error") or ""))[:300]  # nguyên liệu cho vòng bản năng
     ghi_vet(sid, ban_ghi)
 
     canh_bao = []  # (khoá, thông điệp)
@@ -565,6 +642,13 @@ def sau_cong_cu():
                              "tiếp thì giao `Agent` `subagent_type: \"quet-ma\"` (Haiku), chỉ nhận kết luận + tệp:dòng; "
                              "sắp xong thì làm tiếp."))
 
+    # Bản năng: lỗi này đã gặp ở ≥2 phiên và có cách sửa -> đưa cách sửa ra ngay, khỏi dò lại.
+    if not ok and ban_ghi.get("loi") and not ban_ghi.get("sandbox"):
+        k = khoa_ban_nang(ten, ban_ghi["tom_tat"], ban_ghi["loi"])
+        e = (doc_json(BAN_NANG, {}) or {}).get(k)
+        if e and e.get("trang_thai") != "bo" and do_tin(e) != "thap" and f"ban-nang-{k}" not in da_ban:
+            canh_bao.append((f"ban-nang-{k}", f"Bản năng {k} ({len(e['theo_phien'])} phiên gặp lỗi này): lần trước sửa "
+                                              f"bằng `{e['cach_sua']}`. Áp nếu hợp, đừng dò lại từ đầu."))
     loi = cam_bien(tep) if tep else None
     for khoa, _ in canh_bao:
         ghi_vet(sid, {"t": bay_gio(), "loai": "day-ngat", "khoa": khoa})
@@ -756,6 +840,13 @@ def ket_phien(truoc_nen=False):
             LOG_LOI.parent.mkdir(parents=True, exist_ok=True)
             with LOG_LOI.open("a", encoding="utf-8") as f:
                 f.write(f"{bay_gio()} quan-sat {e}\n")
+    if not sid.startswith("tu-kiem-"):
+        try:
+            tk["ban_nang"] = gop_ban_nang(sid, tk["cwd"], goi)
+        except (OSError, ValueError) as e:  # hỏng không được làm mất tổng kết / cổng xác minh
+            LOG_LOI.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_LOI.open("a", encoding="utf-8") as f:
+                f.write(f"{bay_gio()} ban-nang {e}\n")
     VET_TONG_KET.mkdir(parents=True, exist_ok=True)
     p_tk.write_text(json.dumps(tk, ensure_ascii=False, indent=1), encoding="utf-8")
     if chan:
@@ -898,9 +989,14 @@ def bat_dau():
     if ns > NGAN_SACH_SKILL:
         dong.append(f"- ⚠️ Danh sách skill ~{ns:,} ký tự > ngân sách {NGAN_SACH_SKILL:,}: mô tả bị cắt, chọn skill kém. Đề nghị "
                     "người dùng `harness.py skill tat <tên>` skill dự án ít dùng hoặc tắt plugin theo dự án.")
-    nhac = nhac_duyet_quan_sat()
-    if nhac:
-        dong.append(nhac)
+    mcp = mcp_dang_bat(goc_du_an(str(cwd)))
+    if len(mcp) > NGUONG_MCP:
+        dong.append(f"- ⚠️ {len(mcp)} máy chủ MCP bật cùng lúc ({', '.join(mcp)}) > {NGUONG_MCP}: mỗi cái thêm hướng dẫn + "
+                    "tên công cụ vào mọi lượt. Đề nghị người dùng tắt cái không dùng cho repo này (`/mcp` → disable, "
+                    "hoặc `claude mcp remove <tên> -s local`).")
+    for nhac in (nhac_duyet_quan_sat(), nhac_ban_nang()):
+        if nhac:
+            dong.append(nhac)
     if not dong:
         return
     xuat({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(cat_dong(dong))}})
@@ -1163,7 +1259,7 @@ TRONG_SO = {"input_tokens": 1, "cache_creation_input_tokens": 1.25, "cache_read_
 
 def thong_ke_phien(p):
     """Một transcript -> số prompt và từng lượt API (gộp theo requestId như `dem_token`)."""
-    so_prompt, luot = 0, {}
+    so_prompt, luot, ket_qua = 0, {}, 0
     with Path(p).open(encoding="utf-8", errors="replace") as f:
         for dong in f:
             try:
@@ -1180,13 +1276,19 @@ def thong_ke_phien(p):
                 elif isinstance(c, list):
                     loai = {k.get("type") for k in c if isinstance(k, dict)}
                     so_prompt += "text" in loai and "tool_result" not in loai
-            elif d.get("type") == "assistant" and isinstance(m.get("usage"), dict):
+            if d.get("type") == "assistant" and isinstance(m.get("content"), list):
+                # Báo cáo trả cha: text của tin assistant cuối, hoặc `message` của công cụ SubagentHandback (agent nền)
+                chu = "".join(k.get("text") or "" if k.get("type") == "text" else
+                              str((k.get("input") or {}).get("message") or "") if k.get("name") == "SubagentHandback" else ""
+                              for k in m["content"] if isinstance(k, dict))
+                ket_qua = len(chu) or ket_qua
+            if d.get("type") == "assistant" and isinstance(m.get("usage"), dict):
                 u = m["usage"]
                 luot[d.get("requestId") or d.get("uuid")] = {
                     "ngu_canh": sum(u.get(k) or 0 for k in TRONG_SO if k != "output_tokens"),
                     "chi_phi": sum((u.get(k) or 0) * w for k, w in TRONG_SO.items()),
                     "ra": u.get("output_tokens") or 0, "opus": "opus" in (m.get("model") or "")}
-    return {"so_prompt": so_prompt, "luot": list(luot.values())}
+    return {"so_prompt": so_prompt, "luot": list(luot.values()), "ket_qua": ket_qua}
 
 
 def tong_hop(ds):
@@ -1203,7 +1305,8 @@ def tong_hop(ds):
             "ty_le_tren_170k": sum(l["ngu_canh"] > MOC_CONG_NGU_CANH[0] for l in luot) / n,
             "chi_phi_trung_vi": tv([sum(l["chi_phi"] for l in d["luot"]) for d in ds]),
             "chi_phi_tong": tong, "ty_le_opus": sum(l["opus"] for l in luot) / n,
-            "ty_le_ra": sum(l["ra"] for l in luot) * TRONG_SO["output_tokens"] / (tong or 1)}
+            "ty_le_ra": sum(l["ra"] for l in luot) * TRONG_SO["output_tokens"] / (tong or 1),
+            "ket_qua_trung_vi": tv([d["ket_qua"] for d in ds])}
 
 
 def do_ton():
@@ -1219,7 +1322,9 @@ def do_ton():
         for ten, mau in (("Phiên chính", "*/*.jsonl"), ("Subagent", "*/*/subagents/*.jsonl")):
             t = tong_hop([thong_ke_phien(p) for p in (CLAUDE_DIR / "projects").glob(mau) if p.stat().st_mtime >= moc])
             if ten == "Subagent":  # đẩy việc sang subagent không được trông như giảm quota
-                t = {k: t[k] for k in ("so_luot", "chi_phi_tong")}
+                t = {k: t[k] for k in ("so_luot", "chi_phi_tong", "ket_qua_trung_vi")}
+            else:
+                t.pop("ket_qua_trung_vi")
             print(f"{ten} ({ngay:g} ngày):")
             for k, v in t.items():
                 print(f"  {k:<17}: {v:,.3f}" if isinstance(v, float) else f"  {k:<17}: {v:,}")
@@ -1317,6 +1422,18 @@ def tu_kiem_bat_buoc():
         assert round(t["luot_moi_prompt"], 2) == 1.33 and t["ty_le_tren_170k"] == 0.25 and t["ty_le_opus"] == 0.75, t
         assert t["san_trung_vi"] == 2015 and t["chi_phi_trung_vi"] == 12467.5, t
         assert round(t["ty_le_ra"], 3) == 0.072, t   # (160 + 200) × 5 / 24935
+        # ket_qua: text của tin assistant cuối có text không rỗng; không có -> 0.
+        def at(rid, *chu):
+            return {"type": "assistant", "requestId": rid, "message": {"usage": {"output_tokens": 1},
+                    "content": [{"type": "text", "text": s} for s in chu]}}
+        kq = lambda n, *dong: thong_ke_phien(tl(tam / f"kq{n}.jsonl", *dong))["ket_qua"]
+        assert kq(1, at("k1", "abc", "de"), at("k2", ""), at("k3")) == 5
+        assert kq(2, at("k1", "abcd"), at("k2", "xyzuvw")) == 6 and kq(3, a("k1", op, 1, 0, 0, 1)) == 0
+        assert tong_hop([thong_ke_phien(tam / "kq1.jsonl"), thong_ke_phien(tam / "kq2.jsonl"),
+                         thong_ke_phien(tam / "kq3.jsonl")])["ket_qua_trung_vi"] == 5
+        hb = {"type": "assistant", "requestId": "k9", "message": {"usage": {"output_tokens": 1}, "content": [
+            {"type": "tool_use", "name": "SubagentHandback", "input": {"message": "1234567"}}]}}
+        assert kq(4, at("k1", "ab"), hb) == 7, "agent nền trả báo cáo qua SubagentHandback mà không được đếm"
         # Vết hỏng (tệp bị khoá, đĩa đầy) không được làm câm cổng an ninh.
         goc = ghi_vet
         def hong(*_):
@@ -1331,6 +1448,36 @@ def tu_kiem_bat_buoc():
         assert con, "ghi vết hỏng làm câm cổng an ninh"
         assert luot_qua({"cong_cu": "Write", "tom_tat": "f"}, [{"loai": "goi", "cong_cu": "Read", "ok": True, "tom_tat": "f"},
                         {"loai": "goi", "cong_cu": "Write", "ok": True, "tom_tat": "f"}]) == 1, "Read cùng tệp tính là «qua»"
+        # Cổng gian-lan (01/12): nới chuẩn kiểm -> hỏi; sửa mã thường -> im.
+        gl = ly_do_gian_lan
+        assert gl("r/pytest.ini", "[pytest]\n", "[pytest]\naddopts=-x\n"), "sửa pytest.ini lọt"
+        assert gl("r/.github/workflows/ci.yml", "a", "b") and gl("r/tsconfig.app.json", "{}", '{"strict":false}'), "CI/tsconfig lọt"
+        assert not gl("r/pytest.ini", "", "[pytest]\n"), "tạo cấu hình mới bị hỏi"
+        assert gl("r/pyproject.toml", "[tool.ruff]\nx=1\n", "[tool.ruff]\nx=2\n"), "sửa [tool.ruff] lọt"
+        assert not gl("r/pyproject.toml", "[project]\nv='1'\n[tool.ruff]\nx=1\n", "[project]\nv='2'\n[tool.ruff]\nx=1\n"), "sửa [project] bị hỏi"
+        assert gl("r/tests/test_a.py", "def test(): assert f()\n", "@pytest.mark.skip\ndef test(): assert f()\n"), "thêm skip lọt"
+        assert gl("r/src/a.test.ts", "expect(a).toBe(1)\nexpect(b).toBe(2)\n", "expect(a).toBe(1)\n"), "bớt expect lọt"
+        assert gl("r/src/a.py", "x = f()\n", "x = f()  # type: ignore\n"), "thêm type: ignore lọt"
+        assert not gl("r/src/a.py", "x = 1\n", "x = 2\n") and not gl("r/README.md", "", "# noqa"), "sửa mã thường bị hỏi"
+        assert not gl("r/tests/test_a.py", "assert a\n", "assert a\nassert b\n"), "thêm assert bị hỏi"
+        assert noi_dung_sau("Edit", {"old_string": "a", "new_string": "b"}, "aa") == "ba"
+        assert noi_dung_sau("MultiEdit", {"edits": [{"old_string": "a", "new_string": "b", "replace_all": True}]}, "aa") == "bb"
+        for s in ["git commit --no-verify -m x", "git commit -n -m x", "HUSKY=0 git commit -m x", "SKIP=ruff git commit -m x"]:
+            assert MAU_BO_HOOK_GIT.search(s), f"bỏ hook git lọt: {s!r}"
+        for s in ["git commit -m 'no-verify docs'", "git log -n 5", "git status"]:
+            assert not MAU_BO_HOOK_GIT.search(s), f"hỏi thừa: {s!r}"
+        # Bản năng (01/12): ghép cặp lỗi -> sửa, chuẩn hoá lỗi để các phiên khác nhau khớp cùng khoá.
+        assert dau_lenh("Bash", "cd D:/r && python -m pytest -x tests") == "python -m pytest" and dau_lenh("Read", "a") == "Read"
+        assert dau_lenh("Bash", "git -C r push") == "git" and dau_lenh("Bash", "git status") == "git status"
+        assert dau_lenh("Bash", "pytest a.py") == dau_lenh("Bash", "pytest -x b.py") == "pytest"
+        assert lop_loi("Exit code 1\nFileNotFoundError: 'D:/a/b.py' line 12") == lop_loi("Exit code 1\nFileNotFoundError: 'C:/x.py' line 9")
+        bn_goi = [{"loai": "goi", "cong_cu": "Bash", "ok": False, "tom_tat": "pytest x", "loi": "E: lỗi 1"},
+                  {"loai": "goi", "cong_cu": "Read", "ok": True, "tom_tat": "a"},
+                  {"loai": "goi", "cong_cu": "Bash", "ok": True, "tom_tat": "pytest -p no:cacheprovider x"}]
+        cap = cap_loi_sua(bn_goi)
+        assert len(cap) == 1 and cap[0][2]["tom_tat"].startswith("pytest -p"), cap
+        assert not cap_loi_sua(bn_goi[:2]), "không có lượt sửa mà vẫn ghép cặp"
+        assert do_tin({"theo_phien": {"a": 1, "b": 1, "c": 1}}) == "cao" and do_tin({"theo_phien": {"a": 1}}) == "thap"
         # Hàm thuần: bàn giao §13 và mục «Tiếp theo».
         assert thieu_ban_giao([g(du_an)]) == ["_tu_kiem"], "ghi tệp repo mà không đòi bàn giao"
         assert thieu_ban_giao([g(du_an), g(goc_gia / "docs/knowledge/nhat_ky/2026-11-15.md")]) == [], "đã ghi nhật ký mà vẫn đòi"
@@ -1364,7 +1511,7 @@ def tu_kiem_bat_buoc():
         assert muc_tiep_theo("# T\nđầu\n## Việc tiếp theo\n- b\n### con\n- c\n## Khác\n- d") == ("- b\n### con\n- c", True)
         assert muc_tiep_theo("# T\n" + "x" * 3000) == (("# T\n" + "x" * 3000)[:1500], False), "thiếu mục thì phải lấy 1,5 KB đầu"
         # Skill chung trong repo: description theo công thức «Dùng khi …», ≤ 300 ký tự.
-        for ten in ("ghi-bai-hoc", "ban-giao-phien", "xuat-tai-lieu"):
+        for ten in ("ghi-bai-hoc", "ban-giao-phien", "xuat-tai-lieu", "rut-ban-nang"):
             mt = doc_frontmatter(GOC / "claude-home" / "skills" / ten / "SKILL.md").get("description", "")
             assert mt.startswith("Dùng khi") and len(mt) <= 300, (ten, len(mt))
         kn = tam / "r" / "docs" / "knowledge"
@@ -1542,7 +1689,7 @@ def tu_kiem_bat_buoc():
         assert MAU_TEP_DONG.search("- Sửa VAT ở src/thue.py:88 · kiểm: pytest") and not MAU_TEP_DONG.search("- viec A")
         assert "tệp:dòng" in bn, "«Tiếp theo» thiếu tệp:dòng mà không nhắc"  # bn đã là chuỗi (dòng gán ngay trên)
         # Kho skill: 1.000 skill trong kho không làm phình danh sách; bật/tắt chỉ đụng liên kết + skill-dung.txt.
-        cu_kho, cu_qs = KHO_SKILL, QUAN_SAT
+        cu_kho, cu_qs, cu_gon = KHO_SKILL, QUAN_SAT, MO_TA_GON
         globals()["KHO_SKILL"], globals()["QUAN_SAT"] = tam / "kho", tam / "qs"
         try:
             da = tam / "da"
@@ -1567,6 +1714,22 @@ def tu_kiem_bat_buoc():
             assert tach_url("https://github.com/a/b/tree/main/skills/x/SKILL.md") == ("https://github.com/a/b", "main",
                                                                                      "skills/x")
             assert tach_url("a/b") == ("https://github.com/a/b", "HEAD", ""), tach_url("a/b")
+            # Mô tả gọn: chỉ thay description, giữ khoá khác + thân; áp lại được; nguồn đổi mô tả -> cảnh báo.
+            (tam / "kho" / "dai").mkdir()
+            dai = tam / "kho" / "dai" / "SKILL.md"
+            dai.write_text("---\nname: dai\ndescription: >\n  Mô tả rất dài\n  dòng hai\nallowed-tools: Read\n---\nTHÂN\n",
+                           encoding="utf-8")
+            globals()["MO_TA_GON"] = tam / "gon.json"
+            (tam / "gon.json").write_text(json.dumps({"dai": {"mo_ta": "Ngắn", "goc": ma_mo_ta("Mô tả rất dài dòng hai")}},
+                                                     ensure_ascii=False), encoding="utf-8")
+            assert ap_mo_ta_gon("dai") is None and ap_mo_ta_gon("dai") is None, "mô tả gốc chưa đổi mà vẫn cảnh báo"
+            fm = doc_frontmatter(dai)
+            assert fm["description"] == "Ngắn" and fm["allowed-tools"] == "Read" and fm["name"] == "dai", fm
+            assert dai.read_text(encoding="utf-8").endswith("---\nTHÂN\n"), "thân skill bị đổi"
+            dai.write_text("---\nname: dai\ndescription: Mô tả mới\n---\nTHÂN\n", encoding="utf-8")  # nguồn cập nhật
+            assert "đã đổi" in (ap_mo_ta_gon("dai") or ""), "nguồn đổi mô tả mà không cảnh báo"
+            assert doc_frontmatter(dai)["description"] == "Ngắn"
+            assert ap_mo_ta_gon("s1") is None and doc_frontmatter(tam / "kho" / "s1" / "SKILL.md")["description"] == "Dùng khi việc 1"
             # task-observer: dây cùng loại -> một observation mở, lặp thì nối dòng; header đúng định dạng.
             p1 = ghi_quan_sat_may("ngan-sach-60", "r: x")
             p2 = ghi_quan_sat_may("ngan-sach-120", "r: y")
@@ -1579,7 +1742,7 @@ def tu_kiem_bat_buoc():
             (tam / "qs" / "last-review-date.txt").write_text(bay_gio()[:10], encoding="utf-8")
             assert nhac_duyet_quan_sat() is None, "vừa duyệt mà vẫn nhắc"
         finally:
-            globals()["KHO_SKILL"], globals()["QUAN_SAT"] = cu_kho, cu_qs
+            globals()["KHO_SKILL"], globals()["QUAN_SAT"], globals()["MO_TA_GON"] = cu_kho, cu_qs, cu_gon
         print("tự kiểm bắt buộc: đạt.")
     finally:
         tep_vet(sid).unlink(missing_ok=True)
@@ -1597,6 +1760,9 @@ TEP_SKILL_DUNG = Path(".claude") / "skill-dung.txt"  # trong repo dự án, có 
 # autocompact 400K) -> 40.000; model 200K -> 8.000 (30/11 đã ~22K: mô tả bị cắt nếu đổi sang model 200K).
 NGAN_SACH_SKILL = int(os.environ.get("SLASH_COMMAND_TOOL_CHAR_BUDGET") or 40_000)
 MO_TA_TOI_DA = 1_536
+# Mô tả gọn cho skill nhà cung cấp (mô tả nằm trong danh sách skill ở MỌI lượt; thân chỉ nạp khi gọi). {tên: {mo_ta, goc}}:
+# goc = ma_mo_ta(mô tả gốc lúc viết bản gọn) — nguồn đổi mô tả thì cảnh báo soát lại, thân skill luôn theo nguồn.
+MO_TA_GON = GOC / "claude-home" / "mo-ta-gon.json"
 # Workspace của task-observer (mặc định nó tự tìm ở user scope). Ở máy: repo harness public, quan sát có chuyện dự án.
 QUAN_SAT = Path(os.environ.get("HARNESS_QUAN_SAT") or CLAUDE_DIR / "skill-observations")
 NGAY_DUYET = 7
@@ -1634,6 +1800,40 @@ def chi_muc_skill():
     KHO_SKILL.mkdir(parents=True, exist_ok=True)
     (KHO_SKILL / "CHI_MUC.tsv").write_text("".join(d + "\n" for d in dong), encoding="utf-8")
     return dong
+
+
+def ma_mo_ta(mo_ta):
+    import hashlib
+    return hashlib.sha256(" ".join(mo_ta.split()).encode("utf-8")).hexdigest()[:12]
+
+
+def ap_mo_ta_gon(ten):
+    """Thay description của <kho>/<ten>/SKILL.md bằng bản trong MO_TA_GON; khoá khác và thân giữ nguyên. Gọi sau mỗi
+    lần tải từ nguồn nên bản gọn sống qua cập nhật. Trả câu cảnh báo khi mô tả gốc ở nguồn đã đổi, ngược lại None."""
+    gon = (doc_json(MO_TA_GON, {}) or {}).get(ten)
+    p = KHO_SKILL / ten / "SKILL.md"
+    if not gon or not p.is_file():
+        return None
+    tep_nguon = p.parent / ".nguon.json"
+    nguon = doc_json(tep_nguon, {}) or {}
+    hien = doc_frontmatter(p).get("description", "")
+    if hien != gon["mo_ta"]:  # bản vừa tải từ nguồn -> nhớ mô tả gốc
+        nguon["mo_ta_goc"] = hien
+        tep_nguon.write_text(json.dumps(nguon, ensure_ascii=False), encoding="utf-8")
+        _, fm, than = p.read_text(encoding="utf-8").split("---", 2)
+        dong, bo = [], False
+        for d in fm.strip("\n").splitlines():
+            if d.startswith("description:"):
+                bo = True
+                dong.append("description: " + json.dumps(gon["mo_ta"], ensure_ascii=False))
+            elif not (bo and d[:1] in (" ", "\t")):
+                bo = False
+                dong.append(d)
+        p.write_text("---\n" + "\n".join(dong) + "\n---" + than, encoding="utf-8")
+    if ma_mo_ta(nguon.get("mo_ta_goc", "")) != gon["goc"]:
+        return (f"mô tả gốc của «{ten}» đã đổi ở nguồn — soát lại bản gọn trong {MO_TA_GON.name}, "
+                f"rồi đặt goc = {ma_mo_ta(nguon.get('mo_ta_goc', ''))}")
+    return None
 
 
 def tim_skill(tu_khoa, n=15):
@@ -1691,6 +1891,9 @@ def tai_skill(url, ten=None, ghi_de=False, url_ghi=None):
     finally:
         _xoa_cay(tam)
     (dich / ".nguon.json").write_text(json.dumps({"url": url_ghim, "ngay": bay_gio()}, ensure_ascii=False), encoding="utf-8")
+    canh_gon = ap_mo_ta_gon(ten)
+    if canh_gon:
+        print("⚠️ " + canh_gon)
     chi_muc_skill()
     print(f"đã tải «{ten}» -> {dich}\nnguồn ghim: {url_ghim}\nTệp (soát hết trước khi bật):")
     canh = []
@@ -1780,6 +1983,25 @@ def ngan_sach_skill(goc):
         if fm.get("disable-model-invocation") != "true":
             tong += len(fm.get("name") or p.parent.name) + min(len(fm.get("description", "")), MO_TA_TOI_DA) + 4
     return tong
+
+
+def mcp_dang_bat(goc):
+    """Tên máy chủ MCP Claude Code mở ở cwd=goc: ~/.claude.json (chung + theo dự án), <goc>/.mcp.json, plugin đang bật.
+    Không thấy connector claude.ai / Chrome của app desktop (cấu hình ngoài máy)."""
+    cfg = doc_json(Path.home() / ".claude.json", {}) or {}
+    ten = list(cfg.get("mcpServers") or {})
+    du_an = next((v for k, v in (cfg.get("projects") or {}).items() if chuan_hoa(k) == chuan_hoa(str(goc))), {})
+    ten += list(du_an.get("mcpServers") or {})
+    tat = set(du_an.get("disabledMcpjsonServers") or []) | set(du_an.get("disabledMcpServers") or [])
+    ten += [t for t in (doc_json(Path(goc) / ".mcp.json", {}) or {}).get("mcpServers", {}) if t not in tat]
+    cai = (doc_json(CLAUDE_DIR / "plugins" / "installed_plugins.json", {}) or {}).get("plugins", {})
+    for p, on in plugin_bat(Path(goc)).items():
+        for e in cai.get(p, []) if on else []:
+            d = Path(e.get("installPath", ""))
+            m = (doc_json(d / ".mcp.json", {}) or {}).get("mcpServers") \
+                or (doc_json(d / ".claude-plugin" / "plugin.json", {}) or {}).get("mcpServers")
+            ten += [f"{t} ({p})" for t in m] if isinstance(m, dict) else []
+    return [t for t in dict.fromkeys(ten) if t not in tat]
 
 
 # Tra cứu gộp: skill (đang nạp + kho) và plugin (mọi chợ đã thêm). Tệp/mã không lập chỉ mục: Glob/Grep đã nhanh và
@@ -1924,9 +2146,129 @@ def nhac_duyet_quan_sat():
             "dùng một dòng: gõ `/task-observer` để duyệt tuần (nâng cấp skill trong repo harness rồi commit).")
 
 
+# ---------------------------------------------------------------- vòng bản năng: lỗi -> cách sửa -> rule/test
+# Ý từ ECC continuous-learning (instinct có độ tin), làm bằng tệp, không LLM: cặp «lượt hỏng -> lượt cùng loại thành
+# công ngay sau» trong vết là một bản năng; gặp lại ở nhiều phiên thì độ tin tăng, hook đưa cách sửa ra khi lỗi tái
+# diễn, skill rut-ban-nang nâng nó thành rule / AGENTS.md / test hồi quy.
+
+LENH_CO_CON = {"git", "npm", "pnpm", "yarn", "npx", "pip", "uv", "conda", "docker", "cargo", "go", "dotnet", "gh",
+               "kubectl", "poetry", "make", "harness.py"}
+
+
+def dau_lenh(ten, tom):
+    """«cd x && python -m pytest a.py» -> «python -m»: tên lệnh + lệnh con (nếu là chữ). Công cụ khác -> tên công cụ."""
+    if ten not in CONG_CU_LENH:
+        return ten
+    for doan in re.split(r"&&|\|\||[;|]", tom):
+        tu = doan.split()
+        if tu and _ten(tu[0]) not in ("cd", "set-location", "pushd"):
+            # Lệnh con chỉ với công cụ có lệnh con thật; «pytest x» và «pytest -p y x» phải cùng đầu lệnh.
+            if len(tu) > 2 and tu[1] == "-m":
+                return f"{_ten(tu[0])} -m {tu[2]}"
+            con = tu[1] if len(tu) > 1 and _ten(tu[0]) in LENH_CO_CON and re.fullmatch(r"[a-z][\w-]*", tu[1]) else ""
+            return f"{_ten(tu[0])} {con}".strip()
+    return ten
+
+
+def lop_loi(loi):
+    """Dòng lỗi đầu có nghĩa, bỏ đường dẫn / số / chuỗi trong nháy để cùng loại lỗi về một khoá."""
+    for d in str(loi).splitlines():
+        d = d.strip()
+        if d and not re.match(r"(exit code|traceback|warning:)", d, re.I):
+            d = re.sub(r"['\"`][^'\"`]*['\"`]", "'…'", d)
+            d = re.sub(r"([A-Za-z]:)?[\w.~-]*[\\/][\w./\\~-]+", "<p>", d)
+            return re.sub(r"\d+", "N", d)[:90]
+    return ""
+
+
+def khoa_ban_nang(ten, tom, loi):
+    return hashlib.sha1(f"{ten}|{dau_lenh(ten, tom)}|{lop_loi(loi)}".encode("utf-8")).hexdigest()[:8]
+
+
+def cap_loi_sua(goi):
+    """[(khoá, lượt hỏng, lượt sửa)]: lượt sửa = lượt thành công đầu trong 6 lượt sau, cùng công cụ + đầu lệnh,
+    khác tham số (chạy lại y nguyên mà qua là lỗi chập chờn, không phải bản năng)."""
+    kq = []
+    for i, b in enumerate(goi):
+        if b.get("ok") or b.get("sandbox") or not b.get("loi"):
+            continue
+        d = dau_lenh(b["cong_cu"], b.get("tom_tat", ""))
+        sua = next((c for c in goi[i + 1:i + 7] if c.get("cong_cu") == b["cong_cu"]
+                    and dau_lenh(c["cong_cu"], c.get("tom_tat", "")) == d), None)
+        if sua and sua.get("ok") and sua.get("tom_tat") != b.get("tom_tat"):
+            kq.append((khoa_ban_nang(b["cong_cu"], b.get("tom_tat", ""), b["loi"]), b, sua))
+    return kq
+
+
+def do_tin(e):
+    n = len(e.get("theo_phien", {}))
+    return "cao" if n >= 3 else "vua" if n >= 2 else "thap"
+
+
+def gop_ban_nang(sid, cwd, goi):
+    """Stop: ghi lại phần của phiên này (ghi đè theo sid -> Stop chạy nhiều lần vẫn đúng). Trả số bản năng của phiên."""
+    cap = cap_loi_sua(goi)
+    if not cap:
+        return 0
+    db = doc_json(BAN_NANG, {}) or {}
+    dem = {}
+    for k, b, s in cap:
+        dem[k] = dem.get(k, 0) + 1
+        e = db.setdefault(k, {"trang_thai": "moi", "theo_phien": {}})
+        e.update({"cong_cu": b["cong_cu"], "mau": dau_lenh(b["cong_cu"], b["tom_tat"]), "loi": lop_loi(b["loi"]),
+                  "vi_du_loi": b["tom_tat"][:160], "cach_sua": s["tom_tat"][:160], "repo": Path(cwd).name,
+                  "lan_cuoi": b["t"][:10]})
+    for k, n in dem.items():
+        tp = db[k]["theo_phien"]
+        tp[sid] = n
+        db[k]["theo_phien"] = dict(list(tp.items())[-30:])
+    BAN_NANG.parent.mkdir(parents=True, exist_ok=True)
+    BAN_NANG.write_text(json.dumps(db, ensure_ascii=False, indent=1), encoding="utf-8")
+    return len(dem)
+
+
+def nhac_ban_nang():
+    db = doc_json(BAN_NANG, {}) or {}
+    cho = [k for k, e in db.items() if e.get("trang_thai") == "moi" and do_tin(e) == "cao"]
+    if len(cho) < NGUONG_NHAC_BAN_NANG:
+        return None
+    return (f"- {len(cho)} bản năng độ tin cao (lỗi lặp ≥3 phiên, đã có cách sửa) chưa nâng thành rule/test. Cuối câu "
+            "trả lời đầu tiên, nhắc người dùng một dòng: gõ `/rut-ban-nang`.")
+
+
+def ban_nang():
+    """Chạy tay: harness.py ban-nang [--tat-ca] — liệt kê bản năng (mặc định: chưa xử lý, độ tin vừa trở lên)
+    | ban-nang danh-dau <khoá> <da-nang|bo|moi> [ghi chú] | ban-nang rut — quét lại mọi vết còn giữ (vết trước 01/12 không có trường `loi` -> không ra bản năng)."""
+    ts = sys.argv[2:]
+    db = doc_json(BAN_NANG, {}) or {}
+    if ts[:1] == ["danh-dau"] and len(ts) >= 3 and ts[2] in ("da-nang", "bo", "moi"):
+        if ts[1] not in db:
+            raise SystemExit(f"không có bản năng {ts[1]}")
+        db[ts[1]].update({"trang_thai": ts[2], "ghi_chu": " ".join(ts[3:]), "xu_ly": bay_gio()[:10]})
+        BAN_NANG.write_text(json.dumps(db, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{ts[1]} -> {ts[2]}")
+        return
+    if ts[:1] == ["rut"]:
+        for p in sorted(VET_PHIEN.glob("*.jsonl")):
+            vet = doc_vet(p.stem)
+            goi = [b for b in vet if b.get("loai") == "goi"]
+            gop_ban_nang(p.stem, (goi[0].get("cwd") if goi else "") or "", goi)
+        db = doc_json(BAN_NANG, {}) or {}
+        print(f"đã quét {len(list(VET_PHIEN.glob('*.jsonl')))} phiên -> {len(db)} bản năng ({BAN_NANG})")
+    elif ts[:1] not in ([], ["--tat-ca"]):
+        raise SystemExit(ban_nang.__doc__)
+    hang = [(k, e) for k, e in sorted(db.items(), key=lambda kv: (-len(kv[1].get("theo_phien", {})), kv[0]))
+            if "--tat-ca" in ts or (e.get("trang_thai") == "moi" and do_tin(e) != "thap")]
+    if not hang:
+        print(f"không có bản năng chưa xử lý độ tin vừa trở lên ({len(db)} tổng; --tat-ca để xem hết)")
+    for k, e in hang:
+        print(f"{k} [{do_tin(e)} · {len(e['theo_phien'])} phiên · {e.get('trang_thai')}] {e['repo']} · {e['mau']}\n"
+              f"    lỗi : {e['loi']}\n    hỏng: {e['vi_du_loi']}\n    sửa : {e['cach_sua']}")
+
+
 def skill():
     """Chạy tay: harness.py skill tim <từ khoá…> | tai <url|thư mục> [--ten=x] [--ghi-de] [--url=<github ghim>]
-    | bat <tên…> | tat <tên…> | dong-bo | chi-muc | ngan-sach. Dự án = git toplevel của cwd;
+    | bat <tên…> | tat <tên…> | dong-bo | gon (áp claude-home/mo-ta-gon.json vào kho) | chi-muc | ngan-sach. Dự án = git toplevel của cwd;
     --loi -> tầng lõi (~/.claude/skills, danh sách claude-home/skill-loi.txt trong repo harness)."""
     ts = sys.argv[2:]
     lenh, tham = (ts[0] if ts else ""), [a for a in ts[1:] if not a.startswith("--")]
@@ -1955,6 +2297,10 @@ def skill():
                 tai_skill(url, ten, ghi_de=True)
             bat_skill(ten, goc)
         print(f"đồng bộ xong {len(_dong_skill_dung(goc))} skill ở {_vi_tri(goc)[0]}")
+    elif lenh == "gon":
+        for ten in doc_json(MO_TA_GON, {}) or {}:
+            print(f"{ten}: " + (ap_mo_ta_gon(ten) or "đã áp mô tả gọn"))
+        chi_muc_skill()
     elif lenh == "chi-muc":
         print(f"{len(chi_muc_skill())} skill trong kho -> {KHO_SKILL / 'CHI_MUC.tsv'}")
     elif lenh == "ngan-sach":
@@ -1992,7 +2338,7 @@ def nb():
 LENH = {"bat-dau": bat_dau, "canh-cong": canh_cong, "sau-cong-cu": sau_cong_cu, "nb": nb,
         "ket-phien": ket_phien, "truoc-nen": lambda: ket_phien(truoc_nen=True), "quet": quet, "bao-cao": bao_cao, "do-cong": do_cong,
         "chi-muc": chi_muc, "do-ton": do_ton, "tim": tim, "tu-kiem-bat-buoc": tu_kiem_bat_buoc, "quet-commit": quet_commit,
-        "skill": skill, "tra": tra, "goi-y": goi_y}
+        "skill": skill, "tra": tra, "goi-y": goi_y, "ban-nang": ban_nang}
 
 
 def main():
@@ -2007,7 +2353,7 @@ def main():
     try:
         ham()
     except Exception:
-        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc, nb, skill, tra):
+        if ham in (quet, bao_cao, do_cong, chi_muc, do_ton, tim, tu_kiem_bat_buoc, nb, skill, tra, ban_nang):
             raise
         import traceback  # chỉ nhánh lỗi cần; nạp ở đầu tệp thì hook nào cũng trả ~95 ms
         LOG_LOI.parent.mkdir(parents=True, exist_ok=True)

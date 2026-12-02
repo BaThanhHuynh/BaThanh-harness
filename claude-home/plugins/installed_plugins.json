@@ -43,11 +43,11 @@
     "claude-mem@thedotmack": [
       {
         "scope": "user",
-        "installPath": "C:\\Users\\dell\\.claude\\plugins\\cache\\thedotmack\\claude-mem\\17.0.2",
-        "version": "17.0.2",
+        "installPath": "C:\\Users\\dell\\.claude\\plugins\\cache\\thedotmack\\claude-mem\\17.2.0",
+        "version": "17.2.0",
         "installedAt": "2026-09-13T13:20:29.070Z",
-        "lastUpdated": "2026-11-27T06:23:52.332Z",
-        "gitCommitSha": "ad682a38da4cdbd2076451f595adc7db512a626c"
+        "lastUpdated": "2026-12-02T05:40:06.285Z",
+        "gitCommitSha": "cbe257694dbd8a7f1981b9e3d1b3a06001daf0e7"
       }
     ],
     "mattpocock-skills@claude-plugins-official": [

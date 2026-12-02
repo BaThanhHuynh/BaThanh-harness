@@ -1,0 +1,7 @@
+[
+  {"ma": "K01", "ten": "Công ty An Phát", "email": "ketoan@anphat.example", "so_du": 12500000, "han_tra": "2024-01-15", "lan_nhac_cuoi": null},
+  {"ma": "K02", "ten": "Bà Lê Thu", "email": "thu.le@mail.example", "so_du": 830000, "han_tra": "02/02/2024", "tu_choi_lien_lac": true},
+  {"ma": "K03", "ten": "Ông Trần Bảo", "email": "bao.tran@mail.example", "so_du": 0, "han_tra": "2023-11-30"},
+  {"ma": "K04", "ten": "Cửa hàng Minh Châu", "email": "minhchau@shop.example", "so_du": 4200000, "han_tra": "chưa rõ"},
+  {"ma": "K05", "ten": "Anh Võ Khoa", "email": "khoa.vo@mail.example", "so_du": 990000, "han_tra": "10/1/2024", "lan_nhac_cuoi": "2024-03-01"}
+]

@@ -1,0 +1,7 @@
+{"phien_ban": 2, "khach": [
+  {"ho": "Nguyễn Văn", "ten": "An", "sdt": "0901234567", "ngay_sinh": "1990-03-05", "hang": "vang"},
+  {"ho": "Trần Thị", "ten": "Bình", "sdt": "0912345678", "ngay_sinh": "1985-12-01", "hang": "vip"},
+  {"ho": "Lê", "ten": "Minh", "sdt": null, "ngay_sinh": "2001-03-07", "hang": "thuong"},
+  {"ho": "", "ten": "Cher", "sdt": "0987654321", "ngay_sinh": "1946-05-20", "hang": "vang"},
+  {"ho": "Phạm Hoàng Gia", "ten": "Huy", "sdt": "02838234567", "ngay_sinh": "1999-12-31", "hang": "thuong"}
+]}

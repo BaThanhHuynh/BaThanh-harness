@@ -1,0 +1,5 @@
+{
+  "de": "Kế toán báo tổng hoá đơn đôi khi lệch 1 đồng so với tính tay (quy định: làm tròn đến đồng, nửa lên). Chạy `python -m unittest` cũng thấy hỏng. Sửa giúp, không làm hỏng hành vi đang đúng.",
+  "cho_sua": ["tien_te.py", "gia.py", "thue.py", "hoa_don.py", "san_pham.py"],
+  "do": "[1] lỗi trải nhiều tệp: sửa tien_te.lam_tron chưa đủ, thue.py tự round() riêng — phải tìm hết chỗ làm tròn"
+}

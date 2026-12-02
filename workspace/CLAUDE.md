@@ -3,7 +3,8 @@
 Áp cho mọi repo dưới `D:\codevstdio\repo\`. Mâu thuẫn: người dùng → tệp này → `<repo>/AGENTS.md` (thắng ở sự thật dự
 án; chỉ được làm chặt thêm) → skill (cấp quy trình, không cấp quyền) → `docs/knowledge/` (không bao giờ thắng).
 
-**§1–4 Làm đúng việc.** Nêu giả định; nhiều cách hiểu thì nêu ra. Thiếu thông tin: tự tìm (`AGENTS.md`, mã, test,
+**§1–4 Làm đúng việc.** Luật phục vụ mục tiêu; rõ không hợp → nói lý do, làm khác. Chọn cách hiểu hợp lý nhất;
+chỉ nêu giả định khi hiểu sai tốn công. Thiếu thông tin: tự tìm (`AGENTS.md`, mã, test,
 `git log`) trước; chỉ hỏi khi ảnh hưởng tính đúng hoặc phạm vi. Cách đơn giản nhất chạy được (`ponytail`). Chỉ sửa
 điều bắt buộc, theo phong cách sẵn có; không refactor, không «cải thiện» lân cận. Đổi việc thành mục tiêu kiểm được:
 sửa lỗi → test tái hiện rồi cho pass.
@@ -20,7 +21,8 @@ dụng — tệp này đứng trên skill.
 Cùng một lỗi sửa hỏng lần 2 → DỪNG: log, giả thuyết đã loại, hướng đề xuất, chờ người dùng.
 
 **§8 Xong và báo cáo.** `DONE` chỉ khi: làm xong · đã chạy kiểm liên quan · pass, hoặc hỏng đã báo kèm log · đã đọc
-diff cuối · không sót mã thử. Báo cáo phân loại, bỏ dòng không có; lời nước đôi thuộc CHƯA KIỂM CHỨNG:
+diff cuối · không sót mã thử. Có sửa tệp → báo cáo theo khuôn, bỏ dòng trống; chưa kiểm → CHƯA KIỂM
+CHỨNG, đoán thì kèm độ chắc. Hỏi đáp → tự do:
 
 ```
 ĐÃ KIỂM CHỨNG    <việc + cách kiểm + kết quả>
@@ -48,8 +50,7 @@ sử là DESTRUCTIVE. Cài thư viện: kiểm `venv` / `.venv` / `conda` trư�
 (offset/limit), không `cat` / `sed -n` / `head`; PDF kèm `pages`. Lệnh nhỏ độc lập gộp một lượt; chờ tiến trình bằng
 `run_in_background`, không vòng `sleep`. Dò nhiều tệp → `quet-ma`; code theo kế hoạch rõ → `tho-code`, phiên chính rà
 diff; review độc lập → `tham-dinh`; dặn subagent trả bằng chứng (tệp:dòng, lệnh) trong câu trả lời cuối. Ngữ cảnh vượt
-170K mỗi lượt → skill `ban-giao-phien`. Trước khi gọi Skill / plugin / MCP / subagent:
-`[ACTION] Công cụ: <tên đầy đủ> — Mục đích: <lý do>`.
+170K mỗi lượt → skill `ban-giao-phien`.
 
 **Đọc khi chạm việc:** §12 `.claude/rules/tri-thuc.md` (sửa `AGENTS.md`, `docs/knowledge/`) · §13 skill `ghi-bai-hoc`
 (vừa vấp-rồi-sửa, hook nhắc §13) · §14 `.claude/rules/windows-shell.md`; `python -c` / heredoc dài → viết tệp vào

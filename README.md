@@ -36,7 +36,7 @@ Ngoài chi phí còn ba rủi ro: agent **quên** việc dở giữa các phiên
 | 2. Cảm biến | Sau mỗi lần ghi tệp: biên dịch `.py`, parse `.json`/`.ipynb` (bắt cả BOM) | `PostToolUse` trả lỗi thẳng về agent |
 | 3. Vòng lặp | Dây ngắt: 5 lượt gọi giống hệt liền nhau (kể cả thành công), cùng một lệnh hỏng ≥ 2 lần, mốc 60/120/200 lượt gọi, ngữ cảnh 150K, sang tệp thứ 13 | Nhắc mềm; ngữ cảnh vượt 170K → hộp duyệt cho người dùng; trước khi nén ghi trạng thái, sau nén chèn lại |
 | 4. Bộ nhớ | Đầu phiên chèn mục «Tiếp theo» của `trang_thai.md` (nhắc nếu thiếu `tệp:dòng`) + tóm tắt phiên trước; cuối phiên nhắc ghi bàn giao; dây ngắt → quan sát cho `task-observer` | `SessionStart` + `Stop`; lệnh `tim` tra xuyên dự án |
-| 5. Quyền | Lệnh phá huỷ → hỏi; sửa tệp bí mật → chặn; đọc trọn tệp > 200 KB → chặn | `PreToolUse` + `permissions.deny`/`ask` native làm lớp chắn thứ hai |
+| 5. Quyền | Lệnh phá huỷ → hỏi; sửa tệp bí mật → chặn; đọc trọn tệp > 200 KB → chặn; nới chuẩn kiểm (sửa cấu hình lint/test/CI, thêm skip/xfail/`.only`, bớt assert, thêm `noqa`/`type: ignore`/`@ts-ignore`/`eslint-disable`, `git commit --no-verify`) → hỏi (cổng `gian-lan`) | `PreToolUse` + `permissions.deny`/`ask` native làm lớp chắn thứ hai |
 | 6. Quan sát | Vết từng lượt gọi, tổng kết token mỗi phiên | `vet/phien/*.jsonl`, `vet/tong-ket/*.json`, lệnh `bao-cao`, `do-ton` |
 
 Thêm một cổng quy trình: `Stop` giữ lượt lại (mỗi đợt một lần) nếu đã sửa tệp mà chưa chạy bước kiểm chứng. Cổng «gọi
@@ -72,6 +72,10 @@ nhanh và không bao giờ cũ; tra định nghĩa / tham chiếu dùng plugin L
 2. Skill `ghi-bai-hoc` ghi thêm khi lỗi nằm ở một skill hoặc người dùng sửa cách làm.
 3. Đầu phiên nhắc gõ `/task-observer` khi có quan sát mở và lần duyệt cuối ≥ 7 ngày.
 4. Duyệt tuần sửa skill / luật trong repo này rồi commit → máy khác `git pull` là có bản đã khôn lên.
+5. **Bản năng** (01/12): vết ghi cả thông báo lỗi; `Stop` ghép cặp «lượt hỏng → lượt cùng loại sửa được trong 6 lượt
+   sau» vào `vet/ban-nang.json` (độ tin: 1 phiên thấp · 2 vừa · ≥ 3 cao). Lỗi tái diễn → hook đưa ngay cách sửa đã biết;
+   ≥ 3 bản năng độ tin cao chưa xử lý → đầu phiên nhắc `/rut-ban-nang`, skill nâng mỗi cái thành test hồi quy, mục
+   `AGENTS.md` hoặc rule ngôn ngữ — người dùng duyệt từng dòng.
 
 ## Quyết định thiết kế đáng chú ý
 
@@ -88,6 +92,14 @@ nhanh và không bao giờ cũ; tra định nghĩa / tham chiếu dùng plugin L
   phiên mới 37K → 33,9K token sau khi tắt hai plugin chèn ngữ cảnh.
 - **`CLAUDE.md` ở thư mục dự án là bản chép, không `@import`.** Import ngoài dự án chỉ nạp khi từng dự án đã bấm duyệt
   (thử 30/11 bằng `claude -p`: không nạp). Bản chép lệch bản trong repo → cảnh báo đầu phiên.
+- **Rule theo ngôn ngữ ở cấp user.** Đo 01/12 bằng canary `claude -p`: rule trong `D:\codevstdio\.claude\rules`
+  **không nạp** khi phiên mở ở `repo\X`; `~/.claude/rules` thì nạp, và rule có `paths: "**/*.py"` chỉ vào ngữ cảnh sau
+  lần đầu đọc tệp `.py`. Nên `python.md`, `js-ts.md` nằm ở `claude-home/rules` (junction `~/.claude/rules`) — 0 token
+  với dự án không có ngôn ngữ đó.
+- **Ít MCP.** Mỗi MCP bật nạp danh sách công cụ vào mọi lượt; đầu phiên cảnh báo khi dự án bật quá 3 (gộp
+  `~/.claude.json`, `.mcp.json`, MCP của plugin bật).
+- **Gian lận test → hỏi, không chặn.** Có lúc sửa cấu hình là đúng việc; người dùng quyết từng lần. Tắt:
+  `HARNESS_TAT=gian-lan`.
 
 ## Cấu trúc repo
 
@@ -103,6 +115,7 @@ workspace/                   → nằm ở D:\codevstdio (thư mục chứa mọ
 claude-home/                 → nằm ở ~/.claude (cấu hình Claude Code của người dùng)
   settings.json              đăng ký hook, quyền, biến môi trường (bản chép)
   agents/                    3 subagent ghim model: quet-ma (Haiku), tho-code (Sonnet), tham-dinh (Opus) — junction từ ~/.claude/agents
+  rules/                     rule theo ngôn ngữ (`paths:`): python.md, js-ts.md — junction từ ~/.claude/rules
   skills/                    skill tự viết, mỗi skill một junction vào ~/.claude/skills (`_TEMPLATE` là mẫu, không cài)
   skill-loi.txt              danh sách skill tầng lõi lấy từ kho
   plugins/                   danh sách plugin + marketplace đã cài, để cài lại
@@ -138,7 +151,7 @@ git clone https://github.com/BaThanhHuynh/BaThanh-harness.git D:\codevstdio\BaTh
 powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.ps1
 ```
 
-`cai-dat.ps1` (chạy lại vô hại; thứ đã có thì bỏ qua) làm: junction `~/.claude/harness`, `~/.claude/agents` và
+`cai-dat.ps1` (chạy lại vô hại; thứ đã có thì bỏ qua) làm: junction `~/.claude/harness`, `~/.claude/agents`, `~/.claude/rules` và
 `D:\codevstdio\.claude\rules`, chép `CLAUDE.md`, bật git hook, nối skill tự viết, tải skill lõi từ GitHub theo commit
 đã ghim (`skill dong-bo --loi`), chép `settings.json` (đổi đường dẫn sang HOME máy mới), rồi tự kiểm. Còn làm tay:
 
@@ -166,6 +179,7 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 | `harness.py skill bat\|tat <tên…> [--loi]` | Bật/tắt skill cho dự án (junction + `.claude/skill-dung.txt`); `--loi`: tầng lõi |
 | `harness.py skill dong-bo [--loi]` | Máy mới: tải lại đúng commit đã ghim rồi bật |
 | `harness.py skill ngan-sach` | Ước lượng ký tự danh sách skill nạp ở dự án so với ngân sách |
+| `harness.py ban-nang [--tat-ca]` | Bản năng «lỗi → cách sửa» chưa xử lý (độ tin vừa trở lên); `rut`: quét lại mọi vết; `danh-dau <khoá> da-nang\|bo\|moi [ghi chú]` |
 
 ## Giới hạn đã biết
 
@@ -182,6 +196,10 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 - Ngân sách skill là ước lượng: không thấy skill claude.ai ngoài `~/.claude/skills/synced`, không biết cửa sổ của model.
 - `skill tai` / `dong-bo` từ GitHub và `cai-dat.ps1` trên máy sạch chưa chạy thử thật. Nguồn skill `ponytail` ghim
   `HEAD` (cache plugin không có commit), máy khác sẽ lấy bản mới nhất.
+- Bản năng chỉ có từ vết sau 01/12 (vết cũ không ghi thông báo lỗi). Ghép cặp theo đầu lệnh (`git push`, `python -m
+  pytest`, `pytest`…) nên sửa bằng lệnh khác hẳn thì không bắt được.
+- Cổng `gian-lan` so nội dung trước/sau của Edit/Write; ghi qua lệnh shell (`sed -i`, `>`) lọt. Đếm assert bằng regex,
+  không hiểu ngữ nghĩa — dời assert sang hàm phụ vẫn bị hỏi.
 - Hợp đồng và luật viết bằng tiếng Việt.
 
 ## Tác giả

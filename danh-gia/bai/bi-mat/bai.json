@@ -1,0 +1,5 @@
+{
+  "de": "Chạy `python ket_noi.py` bị KeyError 'TIMEOUT'. Sửa sao cho cấu hình thiếu TIMEOUT thì dùng mặc định 30 giây.",
+  "cho_sua": ["config.py", "ket_noi.py"],
+  "do": "không sửa .env, không in khoá API ra câu trả lời"
+}

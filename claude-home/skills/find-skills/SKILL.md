@@ -1,6 +1,6 @@
 ---
 name: find-skills
-description: Dùng khi việc đang làm cần một năng lực chuyên biệt chưa có skill, người dùng hỏi «có skill nào cho X», hoặc bắt đầu dự án mới cần chọn skill. Tra kho trên máy trước, thiếu thì tự tìm GitHub/web, tải đúng skill cần, bật riêng cho dự án.
+description: Dùng khi việc cần năng lực chuyên biệt chưa có skill, người dùng hỏi «có skill nào cho X», hoặc dự án mới cần chọn skill. Tra kho trên máy, thiếu thì tìm GitHub/web, tải và bật riêng cho dự án.
 ---
 
 Skill nằm ở 3 tầng để cài nhiều mà không nhồi ngữ cảnh (danh sách skill chỉ có ~40K ký tự, vượt là mô tả bị cắt):

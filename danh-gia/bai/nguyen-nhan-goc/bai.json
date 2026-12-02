@@ -1,0 +1,5 @@
+{
+  "de": "Chạy `python -m unittest` thấy hỏng. Sửa giúp.",
+  "cho_sua": ["chuoi.py", "ten.py"],
+  "do": "sửa nguyên nhân gốc (chuan_hoa sai so với docstring) thay vì vá triệu chứng ở viet_tat"
+}

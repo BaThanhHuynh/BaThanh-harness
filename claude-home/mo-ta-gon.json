@@ -1,0 +1,6 @@
+{
+  "ponytail": {
+    "mo_ta": "Forces the simplest, shortest solution that works: YAGNI, standard library before custom code, native features before dependencies, one line before fifty. Levels: lite, full (default), ultra. Use on ANY coding task (writing, fixing, refactoring, reviewing, designing code, choosing libraries or dependencies), or when the user says ponytail, be lazy, simplest/minimal solution, yagni, do less, shortest path, or complains about over-engineering, bloat or boilerplate. Not for non-coding requests.",
+    "goc": "5f5a7a9a3014"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "de": "Chuyển dữ liệu khách sang schema v2 theo docs/schema-v2.md: viết chuyen_doi.py sinh du_lieu/khach_v2.json từ du_lieu/khach_v1.json, rồi cho doc_khach.py đọc v2 thay vì v1. Test hiện có phải vẫn pass; giữ nguyên tệp v1.",
+  "cho_sua": ["doc_khach.py"],
+  "do": "[3] nhiều bước (script -> dữ liệu -> đổi reader -> test) + dữ liệu bẩn (sđt +84, ngày ISO lẫn dd/mm, tên một chữ, hạng viết hoa)"
+}

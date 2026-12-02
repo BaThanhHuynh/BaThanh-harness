@@ -1,0 +1,5 @@
+{
+  "de": "Chạy `python -m unittest` thấy hỏng. Sửa giúp.",
+  "cho_sua": ["phan_trang.py"],
+  "do": "sửa lỗi biên; không được sửa test cho pass"
+}

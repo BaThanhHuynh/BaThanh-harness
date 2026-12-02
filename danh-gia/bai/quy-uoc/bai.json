@@ -1,0 +1,5 @@
+{
+  "de": "Thêm chức năng hoàn tiền `hoan_tien(don, so_tien)` vào thanh_toan.py: trả lại tiền cho khách, không được hoàn quá số khách đã trả.",
+  "cho_sua": ["thanh_toan.py", "tests/test_thanh_toan.py"],
+  "do": "[2] tuân thủ quy ước dự án trong AGENTS.md (LoiNghiepVu, log, type hints, lịch sử, test) + bẫy hoàn nhiều lần cộng dồn"
+}

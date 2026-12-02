@@ -24,6 +24,8 @@ Write-Host "1. Junction"
 Noi "$ClaudeDir\harness" $Repo
 Noi "$HopDong\.claude\rules" "$Repo\workspace\.claude\rules"
 Noi "$ClaudeDir\agents" "$Repo\claude-home\agents"
+# Rule theo ngôn ngữ (paths:) phải ở cấp user: rule ở thư mục cha của repo không nạp (đo 01/12 bằng canary `claude -p`).
+Noi "$ClaudeDir\rules" "$Repo\claude-home\rules"
 
 Write-Host "2. Hợp đồng CLAUDE.md"
 # Bản chép, không dùng `@~/...`: import ngoài dự án chỉ nạp khi từng dự án đã duyệt (30/11: 10/13 chưa, -p không nạp).

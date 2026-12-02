@@ -1,0 +1,1 @@
+phi.py:5 — he_so gọi hang.lower() nên 'VIP' thành 'vip', nhưng khoá trong MUC_GIAM (phi.py:1) viết hoa 'VIP' -> không khớp, rơi về 0.

@@ -10,6 +10,7 @@ description: Dùng khi phiên quá 60 lượt gọi hoặc ngữ cảnh gần 17
    Mỗi việc trong «Tiếp theo» (≤ 8 dòng — hook chỉ chèn 8 dòng đầu): việc · `tệp:dòng` cần mở trước · lệnh kiểm khi xong.
    Ví dụ: `- Sửa làm tròn VAT ở src/thue.py:88 · kiểm: pytest tests/test_thue.py -k vat`. Phiên mới đọc đúng chỗ thay vì
    dò lại cả repo — phần tốn nhất khi mở phiên mới.
+   Thêm mục «Đã chốt» (≤ 5 dòng): quyết định + phương án đã loại, để phiên sau và brief subagent trỏ tới thay vì kể lại.
 3. Dựng lại chỉ mục nhật ký, đọc dòng cảnh báo trùng mã:
    `python ~/.claude/harness/harness.py chi-muc <thư mục nhật ký> <tệp chỉ mục> --ghi-de`
    (Sinh bảng «mã mục → tệp, dòng» từ tiêu đề `### N.13 ...`; chỉ trỏ chỗ, không chép nội dung. Tệp chỉ mục viết tay

@@ -3,7 +3,8 @@
 - Quota §11: gộp lượt gọi; lọc output trước khi in; đọc đúng đoạn; quá 60 lượt hoặc 170K token mỗi lượt thì ghi bàn giao ra tệp và đề nghị phiên mới.
 - Model/subagent: tìm kiếm rộng → `Agent` Explore + `model: "haiku"`; sửa cơ học theo kế hoạch → `model: "sonnet"`; việc khó → đề nghị người dùng nâng effort `xhigh`.
 - Skill gọi khi mô tả khớp việc; luật «1%» của using-superpowers không áp dụng (hợp đồng đứng trên skill). `brainstorming` / `writing-plans` chỉ cho việc mới hoặc chạm nhiều tệp; sửa lỗi → `systematic-debugging` trước khi sửa; TDD → `test-driven-development`; rà diff → `ponytail-review` / `code-review`. ponytail (`full`) tự nạp. Mâu thuẫn: harness > superpowers > ponytail. Sửa tệp dự án bằng Edit/Write.
-- Skill khác chỉ gọi khi khớp việc (`~/.claude/harness/docs/dinh-tuyen.md`). Khai báo `[ACTION] Công cụ: <tên> — Mục đích: <lý do>`.
+- Skill khác chỉ gọi khi khớp việc (`~/.claude/harness/docs/dinh-tuyen.md`).
+- Luật phục vụ mục tiêu; luật rõ ràng không hợp ngữ cảnh → nói ngắn lý do rồi làm khác. Chọn cách hiểu hợp lý nhất, chỉ nêu giả định khi hiểu sai sẽ tốn công.
 - §7: cùng một lỗi sửa hỏng lần 2 → DỪNG, báo log nguyên văn. §9/§10: lệnh phá huỷ cần người dùng duyệt từng lần; không sửa tệp bí mật.
 - Báo cáo §8: ĐÃ KIỂM CHỨNG / CHƯA KIỂM CHỨNG / THẤT BẠI / ĐÃ BỎ QUA / GIẢ ĐỊNH / CÔNG CỤ ĐÃ DÙNG; viết dễ hiểu (§15).
 - Định dạng: báo cáo §8 chỉ khi xong việc dự án; còn lại theo output style Concise; ponytail chỉ áp cho mã, không áp cho lời văn.
