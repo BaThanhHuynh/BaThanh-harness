@@ -4,10 +4,10 @@
   bat-dau      SessionStart           tầng 1 Guides + 4 Memory: nhắc định tuyến, phiên trước, soát plugin;
                                       cwd trong repo -> «Tiếp theo» của trang_thai.md + cảnh báo thiếu/phình
   canh-cong    PreToolUse             tầng 5 Permissions: lệnh phá huỷ -> hỏi người dùng, tệp bí mật -> chặn,
-                                      ngữ cảnh vượt mốc 200K -> hộp duyệt một lần
-  sau-cong-cu  PostToolUse(+Failure)  tầng 2 Sensors + 6 Observability + 3 Loop: vết, cảm biến cú pháp, dây ngắt
+                                      ngữ cảnh vượt mốc 200K -> hộp duyệt một lần; tinh_nang.json passes:true chưa kiểm -> chặn
+  sau-cong-cu  PostToolUse(+Failure)  tầng 2 Sensors + 6 Observability + 3 Loop: vết, cảm biến cú pháp + cam-bien.json, dây ngắt
   ket-phien    Stop                   tầng 6 + 4: tổng kết tất định (lượt gọi, tệp, lệnh hỏng, prompt cuối, token);
-                                      giữ lượt một lần nếu chưa verification / chưa ghi bàn giao §13
+                                      giữ lượt một lần nếu chưa verification / chưa thẩm định độc lập; nhắc bàn giao §13
   quet         chạy tay               sinh docs/inventory.md
   chi-muc      chạy tay               sinh bảng tra «mã mục -> tệp» cho một thư mục tài liệu
   bao-cao      chạy tay               in tổng kết các phiên gần đây
@@ -22,6 +22,7 @@ Lỗi nội bộ của hook bị nuốt (ghi vet/loi.log) và thoát 0 — harne
 """
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -60,7 +61,14 @@ HUONG_DAN_NEN = ("Tóm tắt đủ 8 mục, mục trống ghi «(không)»: Yêu
                  "cảnh then chốt. Giữ nguyên văn đường dẫn, lệnh, chuỗi lỗi, con số; ghi đúng lời người dùng sửa; có "
                  "bản tóm tắt cũ thì gộp, bỏ điều đã cũ.")  # PreCompact in ra -> Claude Code dùng làm hướng dẫn tóm tắt
 TEP_HUONG_DAN = {"claude.md", "agents.md"}  # sửa tệp hướng dẫn không kéo cổng xác minh / bàn giao / báo cáo
-MAU_BAN_GIAO = re.compile(r"docs/knowledge/(trang_thai\.md$|nhat_ky/)")  # đường dẫn con trong repo, đã chuẩn hoá
+MAU_BAN_GIAO = re.compile(r"docs/knowledge/(trang_thai\.md$|tinh_nang\.json$|nhat_ky/)")  # đường dẫn con trong repo, đã chuẩn hoá
+# 05/12 (Harness Engineering in 5 pages): checklist tính năng — mục chỉ được sang passes:true khi lệnh `kiem` của nó đã
+# chạy thành công sau lần sửa mã cuối. Mỗi mục: {"tinh_nang": "...", "passes": false, "kiem": "<lệnh>"}.
+TEP_TINH_NANG = "tinh_nang.json"
+NGUONG_THAM_DINH = 5  # tệp dự án khác nhau (trừ bàn giao) ghi trong phiên -> Stop đòi thẩm định độc lập một lần
+AGENT_THAM_DINH = {"tham-dinh"}
+SKILL_THAM_DINH = {"code-review", "security-review"}
+HET_GIO_CAM_BIEN = 12  # giây, lệnh khai ở <repo>/.claude/cam-bien.json; hook PostToolUse có 15 s
 MAU_TEP_DONG = re.compile(r"[\w./\\-]+\.\w+:\d+")  # «src/a.py:42» — con trỏ cho phiên sau đọc đúng chỗ
 MAU_MUC_TIEP = re.compile(r"^(#+)[^\n]*\b(tiếp theo|next)\b[^\n]*$", re.I | re.M)
 TRAN_BYTE_LUAT = 5 * 1024  # byte luôn nạp: CLAUDE.md + `@` + rule không `paths:`. Trước 29/11: 12.347 byte. Nâng phải ghi lý do
@@ -109,7 +117,11 @@ VO_SHELL = {"bash", "sh", "cmd", "powershell", "pwsh"}
 CO_VO_SHELL = {"-c", "-command", "/c"}
 THONG_DICH = VO_SHELL | {"iex", "invoke-expression", "eval", "source", "xargs"}  # có mặt -> tham số lệnh dữ liệu cũng là lệnh
 # Cổng quy trình tắt được bằng HARNESS_TAT=a,b (để có nhánh «off» khi đo); bi-mat-*, pha-huy thì không.
-CONG_TAT_DUOC = ("doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-thuc", "cho-ngu", "gian-lan")
+CONG_TAT_DUOC = ("doc-lon", "doc-lai", "ngu-canh", "xac-minh", "ban-giao", "tri-thuc", "cho-ngu", "gian-lan",
+                 "tinh-nang", "tham-dinh", "cam-bien-du-an", "nho-tep")
+# 05/12 Pha 2 Zero-Mem (nho-tep): tên tệp quá chung -> khớp nhầm khắp vết / nhật ký, bỏ qua.
+TEN_CHUNG = {"readme.md", "__init__.py", "settings.json", "package.json", "agents.md", "claude.md", "trang_thai.md",
+             "tinh_nang.json", "main.py", "index.js", "index.ts", "setup.py", "config.json"}
 # Cổng gian-lan (01/12, ý từ ECC config-protection): chặn «chữa cháy cho qua kiểm» bằng cách nới chuẩn thay vì sửa mã.
 MAU_CAU_HINH_KIEM = re.compile(r"pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc|\.?ruff\.toml|\.flake8|\.?mypy\.ini"
                                r"|pyrightconfig\.json|\.pylintrc|\.eslintrc.*|eslint\.config\.\w+|\.prettierrc.*"
@@ -239,12 +251,17 @@ def chi_doc(lenh):
     return all(MAU_CHI_DOC.match(d) for d in re.split(r"&&|\|\||[;|\n]", lenh) if d.strip())
 
 
+def la_ban_giao(p):
+    """trang_thai.md / tinh_nang.json / nhat_ky/ — ghi tiến độ, không phải sửa mã."""
+    return bool(MAU_BAN_GIAO.search(chuan_hoa(p).replace(os.sep, "/")))
+
+
 def thieu_xac_minh(goi):
     """Số tệp dự án chưa được xác minh (0 = đủ): một lệnh Bash/PowerShell (không chỉ xem) chạy thành công SAU lần ghi cuối.
-    Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói)."""
+    Harness không biết lệnh đó có kiểm đúng chỗ không (§8 vẫn đòi nói). Tệp bàn giao không tính."""
     tep, lenh = set(), False
     for b in goi:
-        if b.get("tep") and la_tep_du_an(b["tep"]):
+        if b.get("tep") and la_tep_du_an(b["tep"]) and not la_ban_giao(b["tep"]):
             tep.add(chuan_hoa(b["tep"]))
             lenh = False
         elif b.get("cong_cu") in CONG_CU_LENH and b.get("ok") and not chi_doc(b.get("tom_tat", "")):
@@ -319,8 +336,54 @@ def quyet_dinh(vao, cong, loai, ly_do):
 
 def canh_cong():
     vao = doc_dau_vao()
-    if not cong_quyen(vao) and not cong_gian_lan(vao) and not cong_cho_ngu(vao) and not cong_doc_lon(vao):
+    if (not cong_quyen(vao) and not cong_gian_lan(vao) and not cong_tinh_nang(vao) and not cong_cho_ngu(vao)
+            and not cong_doc_lon(vao)):
         cong_ngu_canh(vao)
+
+
+def doc_tinh_nang(s):
+    """Nội dung tinh_nang.json -> {tên: mục}; rỗng -> {}; không phải mảng JSON -> None."""
+    try:
+        ds = json.loads(s) if s.strip() else []
+    except ValueError:
+        return None
+    return {str(m.get("tinh_nang")): m for m in ds if isinstance(m, dict)} if isinstance(ds, list) else None
+
+
+def da_chay_kiem(goi, kiem):
+    """Lệnh `kiem` (so theo chuỗi con, đã gộp khoảng trắng) chạy thành công SAU lần ghi tệp mã dự án cuối."""
+    k, ok = " ".join(str(kiem).split()), False
+    for b in goi:
+        if b.get("tep") and la_tep_du_an(b["tep"]) and not la_ban_giao(b["tep"]):
+            ok = False
+        elif k and b.get("cong_cu") in CONG_CU_LENH and b.get("ok") and k in b.get("tom_tat", ""):
+            ok = True
+    return ok
+
+
+def cong_tinh_nang(vao):
+    """Ghi tinh_nang.json: mục nào sang passes:true mà lệnh `kiem` của nó chưa chạy thành công sau lần sửa mã cuối -> từ chối."""
+    ten, tham_so = vao.get("tool_name", ""), vao.get("tool_input") or {}
+    p = duong_dan_tep(tham_so)
+    if ten not in ("Edit", "MultiEdit", "Write") or Path(p).name.lower() != TEP_TINH_NANG:
+        return False
+    try:
+        cu = Path(p).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        cu = ""
+    truoc, sau = doc_tinh_nang(cu) or {}, doc_tinh_nang(noi_dung_sau(ten, tham_so, cu))
+    if sau is None:
+        return quyet_dinh(vao, "tinh-nang", "deny", f"[HARNESS tinh-nang] {TEP_TINH_NANG} phải là mảng JSON các mục "
+                          '{"tinh_nang": "...", "passes": false, "kiem": "<lệnh kiểm>"}.')
+    goi = [b for b in doc_vet(vao.get("session_id", "")) if b.get("loai") == "goi"]
+    thieu = [f"«{t}»" + ("" if m.get("kiem") else " (thiếu `kiem`)") for t, m in sau.items()
+             if m.get("passes") is True and (truoc.get(t) or {}).get("passes") is not True
+             and not (m.get("kiem") and da_chay_kiem(goi, m["kiem"]))]
+    if not thieu:
+        return False
+    return quyet_dinh(vao, "tinh-nang", "deny", f"[HARNESS tinh-nang] Đánh dấu passes:true cho {', '.join(thieu)} mà lệnh "
+                      "`kiem` của mục chưa chạy thành công sau lần sửa mã cuối. Chạy đúng lệnh `kiem` (pass) rồi mới đánh "
+                      "dấu; hỏng thì giữ false và sửa mã.")
 
 
 def noi_dung_sau(ten, tham_so, cu):
@@ -557,6 +620,94 @@ def cam_bien(p):
     return None
 
 
+def cam_bien_du_an(p):
+    """Lệnh kiểm nhanh do repo khai ở `<repo>/.claude/cam-bien.json` ({"*.py": "ruff check {tep}"}, khoá là mẫu glob
+    trên tên tệp hoặc đường dẫn tương đối) chạy cho tệp vừa ghi, cwd = gốc repo. Trả (lỗi | None, nhắc | None)."""
+    import fnmatch, subprocess
+    p = Path(p)
+    for goc in p.parents:
+        cfg = goc / ".claude" / "cam-bien.json"
+        if cfg.is_file():
+            break
+        if (goc / ".git").exists():
+            return None, None
+    else:
+        return None, None
+    bang = doc_json(cfg)
+    if not isinstance(bang, dict):
+        return f"{cfg}: phải là object JSON {{\"<mẫu glob>\": \"<lệnh có {{tep}}>\"}}.", None
+    rel, loi = p.relative_to(goc).as_posix(), []
+    for mau, lenh in bang.items():
+        if not (fnmatch.fnmatch(p.name, mau) or fnmatch.fnmatch(rel, mau)):
+            continue
+        lenh = str(lenh).replace("{tep}", f'"{rel}"')
+        try:
+            r = subprocess.run(lenh, shell=True, cwd=goc, capture_output=True, encoding="utf-8", errors="replace",
+                               timeout=HET_GIO_CAM_BIEN)
+        except subprocess.TimeoutExpired:
+            return None, (f"Cảm biến dự án `{lenh}` chạy quá {HET_GIO_CAM_BIEN} s nên chưa có kết quả — chạy tay để kiểm; "
+                          f"để lệnh chậm (test đầy đủ) ở bước kiểm cuối, không ở {cfg.name}.")
+        if r.returncode:
+            ra = che_bi_mat(((r.stdout or "") + (r.stderr or "")).strip())[-1500:]
+            loi.append(f"`{lenh}` thoát {r.returncode}:\n{ra}")
+    return ("\n".join(loi) or None), None
+
+
+def nho_tep(p, sid):
+    """Pha 2 Zero-Mem: tri thức cũ về tệp `p`, ≤ 2 dòng, không tốn token LLM. Dòng 1: lỗi gần nhất ở phiên khác có
+    nhắc tên tệp (kèm cách sửa nếu vet/ban-nang.json có). Dòng 2: dòng đầu nhắc tên tệp trong trang_thai.md hoặc
+    nhat_ky/ mới nhất của repo."""
+    p = Path(p)
+    ten = p.name.lower()
+    if ten in TEN_CHUNG or len(p.stem) < 3:
+        return []
+    loi, so_phien = None, 0
+    for f in VET_PHIEN.glob("*.jsonl"):
+        try:
+            vb = f.read_text(encoding="utf-8", errors="replace") if f.stem != sid else ""
+        except OSError:
+            continue
+        gap = False
+        for d in (vb.splitlines() if ten in vb.lower() else ()):
+            if ten not in d.lower():
+                continue
+            try:
+                b = json.loads(d)
+            except ValueError:
+                continue
+            # Chỉ khớp tên trong lệnh / tham số: output lỗi hay liệt kê tệp (git ls-files) -> khớp nhầm.
+            if ((b.get("loai") == "goi" and b.get("loi") and not b.get("sandbox") and ten in b.get("tom_tat", "").lower())
+                    or (b.get("loai") == "cam-bien" and chuan_hoa(b.get("tep")) == chuan_hoa(str(p)))):
+                gap = True
+                if loi is None or b.get("t", "") > loi.get("t", ""):
+                    loi = b
+        so_phien += gap
+    dong = []
+    if loi:
+        dau = next((d.strip() for d in str(loi["loi"]).splitlines() if d.strip() and not d.lower().startswith("exit code")), "")
+        s = f"Lỗi cũ ({so_phien} phiên, gần nhất {loi.get('t', '')[:10]}): `{loi.get('tom_tat', 'cảm biến')[:60]}` → {dau[:120]}"
+        e = (doc_json(BAN_NANG, {}) or {}).get(khoa_ban_nang(loi.get("cong_cu", ""), loi.get("tom_tat", ""), loi["loi"]))
+        if e and e.get("trang_thai") != "bo" and e.get("cach_sua"):
+            s += f"; lần trước sửa bằng `{e['cach_sua'][:80]}`"
+        dong.append(s)
+    for g in p.parents:
+        kn = g / "docs" / "knowledge"
+        if kn.is_dir():
+            for f in [kn / "trang_thai.md"] + sorted((kn / "nhat_ky").glob("*.md"), reverse=True):
+                try:
+                    d = next((d.strip() for d in f.read_text(encoding="utf-8", errors="replace").splitlines()
+                              if ten in d.lower()), None)
+                except OSError:
+                    continue
+                if d:
+                    dong.append(f"{f.relative_to(kn).as_posix()}: {d[:160]}")
+                    break
+            break
+        if (g / ".git").exists():
+            break
+    return [che_bi_mat(f"[nhớ {p.name}] {s}") for s in dong]
+
+
 # ---------------------------------------------------------------- tầng 6 + 3: vết và dây ngắt
 
 def sau_cong_cu():
@@ -584,6 +735,9 @@ def sau_cong_cu():
         ban_ghi["sandbox"] = True
     if not ok:
         ban_ghi["loi"] = che_bi_mat(str(vao.get("error") or ""))[:300]  # nguyên liệu cho vòng bản năng
+    if ((ten in ("Agent", "Task") and tham_so.get("subagent_type") in AGENT_THAM_DINH)
+            or (ten == "Skill" and str(tham_so.get("skill", "")).split(":")[-1] in SKILL_THAM_DINH)):
+        ban_ghi["tham_dinh"] = True  # cổng tham-dinh ở Stop
     ghi_vet(sid, ban_ghi)
 
     canh_bao = []  # (khoá, thông điệp)
@@ -650,12 +804,27 @@ def sau_cong_cu():
             canh_bao.append((f"ban-nang-{k}", f"Bản năng {k} ({len(e['theo_phien'])} phiên gặp lỗi này): lần trước sửa "
                                               f"bằng `{e['cach_sua']}`. Áp nếu hợp, đừng dò lại từ đầu."))
     loi = cam_bien(tep) if tep else None
+    if (tep and not loi and la_tep_du_an(tep)
+            and "cam-bien-du-an" not in {c.strip() for c in os.environ.get("HARNESS_TAT", "").split(",")}):
+        loi, nhac = cam_bien_du_an(tep)
+        if nhac and "cam-bien-cham" not in da_ban:
+            canh_bao.append(("cam-bien-cham", nhac))
     for khoa, _ in canh_bao:
         ghi_vet(sid, {"t": bay_gio(), "loai": "day-ngat", "khoa": khoa})
     if loi:
         ghi_vet(sid, {"t": bay_gio(), "loai": "cam-bien", "tep": tep, "loi": loi})
 
     thong_diep = " ".join(t for _, t in canh_bao)
+    # Nhớ theo tệp: lần đầu Read / ghi một tệp dự án trong phiên -> chèn ≤ 2 dòng tri thức cũ (tắt: HARNESS_TAT=nho-tep).
+    p = duong_dan_tep(tham_so)
+    if (ok and p and ten in ("Read",) + CONG_CU_GHI and la_tep_du_an(p)
+            and "nho-tep" not in {c.strip() for c in os.environ.get("HARNESS_TAT", "").split(",")}
+            and not any(b.get("cong_cu") in ("Read",) + CONG_CU_GHI
+                        and chuan_hoa(b.get("tom_tat")) == chuan_hoa(ban_ghi["tom_tat"]) for b in goi)):
+        nho = nho_tep(p, sid)
+        if nho:
+            ghi_vet(sid, {"t": bay_gio(), "loai": "nho-tep", "duong_dan": p, "ky_tu": sum(map(len, nho))})
+            thong_diep = (thong_diep + "\n" + "\n".join(nho)).strip()
     if loi and su_kien == "PostToolUse":
         xuat({"decision": "block", "reason": f"[HARNESS cảm biến] {loi} Sửa ngay trước khi làm tiếp. {thong_diep}".strip()})
     elif thong_diep:
@@ -799,12 +968,21 @@ def ket_phien(truoc_nen=False):
             tk["xac_minh_luc"] = so_ghi
         else:
             chan = 0
+    # Thẩm định độc lập: phiên sửa ≥ NGUONG_THAM_DINH tệp mã mà chưa gọi tham-dinh / code-review -> giữ lượt một lần
+    # (mỗi lần số tệp tăng). Xét cả khi stop_hook_active: chỉ chặn một lần nên không lặp vô hạn.
+    tep_ma = {chuan_hoa(b["tep"]) for b in goi if b.get("tep") and la_tep_du_an(b["tep"]) and not la_ban_giao(b["tep"])}
+    tk["tham_dinh_luc"] = cu.get("tham_dinh_luc", 0)
+    td = 0 if (chan or truoc_nen or len(tep_ma) < NGUONG_THAM_DINH or len(tep_ma) <= tk["tham_dinh_luc"]
+               or any(b.get("tham_dinh") for b in goi)) else len(tep_ma)
+    if td:
+        tk["tham_dinh_luc"] = td
+        td = td if ghi_cong(vao, "tham-dinh", "block") else 0
     # Không chặn: bàn giao / tri thức / cỡ tệp chỉ nhắc người dùng (systemMessage), mỗi đợt ghi một lần.
     nhac_ds, tri_thuc = [], [b["tep"] for b in goi if b.get("tep") and la_tep_tri_thuc(b["tep"])]
     tk["tri_thuc_luc"] = cu.get("tri_thuc_luc", 0)
     tk["da_canh_bao_co"] = cu.get("da_canh_bao_co", [])
-    if not (chan or dung):
-        repo_no = [] if so_ghi_repo <= tk["ban_giao_luc"] else thieu_ban_giao(goi)
+    if not (chan or dung or td):
+        repo_no =[] if so_ghi_repo <= tk["ban_giao_luc"] else thieu_ban_giao(goi)
         if repo_no:
             tk["ban_giao_luc"] = so_ghi_repo
             if ghi_cong(vao, "ban-giao", "nhac"):
@@ -853,6 +1031,10 @@ def ket_phien(truoc_nen=False):
         xuat({"decision": "block", "reason": f"[HARNESS §5] {chan} tệp dự án đã ghi mà chưa kiểm: chạy thành công một lệnh "
               "kiểm (test, build, chạy thử) sau lần ghi cuối. Xong mới báo; không có lệnh kiểm nào hợp thì chạy một lệnh "
               "đọc lại kết quả và ghi CHƯA KIỂM CHỨNG."})
+    elif td:
+        xuat({"decision": "block", "reason": f"[HARNESS tham-dinh] Phiên đã sửa {td} tệp mã mà chưa có thẩm định độc lập — "
+              "tự đánh giá việc của mình dễ sót lỗi. Gọi `Agent` `subagent_type: \"tham-dinh\"` với tiêu chí + phạm vi diff "
+              "(vd `git diff`), sửa điều nó xác nhận rồi mới báo xong; thấy không đáng thì ghi ĐÃ BỎ QUA thẩm định + lý do."})
     elif nhac_ds:
         xuat({"systemMessage": " ".join(nhac_ds)})
 
@@ -913,6 +1095,12 @@ def bo_nho_repo(goc):
                             "đề nghị người dùng cắt gọn (chỉ con trỏ + tình trạng)")
     else:
         canh_bao.append("thiếu docs/knowledge/trang_thai.md")
+    tn = doc_tinh_nang((kn / TEP_TINH_NANG).read_text(encoding="utf-8", errors="replace")) if (kn / TEP_TINH_NANG).is_file() else None
+    if tn:
+        con = [t for t, m in tn.items() if m.get("passes") is not True]
+        dong.append(f"- {TEP_TINH_NANG}: {len(tn) - len(con)}/{len(tn)} pass" + (
+            f"; còn: {', '.join(con[:3])}{'…' if len(con) > 3 else ''} — từng mục một: sửa → chạy `kiem` → đánh dấu → commit"
+            if con else ""))
     if not (goc / "AGENTS.md").is_file():
         canh_bao.append("thiếu AGENTS.md")
     phinh = [p.relative_to(kn).as_posix() for p in sorted(kn.rglob("*.md")) if p.stat().st_size > NGUONG_TEP_TRI_THUC
@@ -1215,24 +1403,118 @@ def do_cong():
               f"{statistics.median(luot) if luot else '—'}")
 
 
+# Pha 1 Zero-Mem (05/12): `tim` xếp hạng BM25 theo đoạn + PageRank cá nhân hoá trên đồ thị thực thể đồng xuất hiện.
+# Không embedding / NER (cần torch, spaCy chỉ tiếng Anh): thực thể lấy bằng regex.
+CHI_MUC_TIM = GOC / "vet" / "chi-muc-tim.json"  # dựng lại khi tập tệp nguồn hoặc mtime đổi
+MAU_TU = re.compile(r"\w+")
+MAU_THUC_THE = re.compile(r"[\w.-]+\.(?:py|ipynb|md|json|jsonl|ps1|sh|js|ts|tsx|csv|txt|ya?ml|toml|tex|docx|pdf|log)\b"
+                          r"|\b\w+(?:Error|Exception|Warning)\b|\b[A-Za-z_]\w{2,}(?=\()")  # tên tệp · lớp lỗi · tên hàm
+DOAN_TOI_DA = 30  # dòng mỗi đoạn; đoạn = khối giữa hai dòng trống
+
+
+def thuc_the(vb):
+    """Thực thể của một đoạn: tên tệp, lớp lỗi, tên hàm, «$ đầu lệnh» trong `…` (git push, python -m pytest…)."""
+    e = {m.group(0).lower() for m in MAU_THUC_THE.finditer(vb)}
+    for m in re.finditer(r"`([^`\n]+)`", vb):
+        tu = m.group(1).split()
+        d = dau_lenh("Bash", m.group(1)) if len(tu) > 1 and _ten(tu[0]) in LENH_CO_CON | {"python"} else ""
+        if " " in d:  # «python» trần nối mọi đoạn -> nút trung tâm vô nghĩa; giữ «git push», «python -m pytest»
+            e.add("$ " + d)
+    return sorted(e)
+
+
+def chi_muc_tim():
+    """Chỉ mục cho `tim`: đoạn (tf, độ dài, thực thể), df, đồ thị đồng xuất hiện thực thể. Nạp từ vet/ nếu nguồn chưa đổi."""
+    ds = [p for p in GOC_REPO.glob("*/docs/knowledge/**/*") if p.suffix.lower() in (".md", ".txt", ".json") and p.is_file()]
+    ds += list(VET_TONG_KET.glob("*.json"))
+    ky = hashlib.sha1(json.dumps(sorted((str(p), p.stat().st_mtime) for p in ds)).encode("utf-8")).hexdigest()
+    cu = doc_json(CHI_MUC_TIM)
+    if isinstance(cu, dict) and cu.get("ky") == ky:
+        return cu
+    doan, df, do_thi = [], {}, {}
+    for p in ds:
+        dong = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        i = 0
+        while i < len(dong):
+            if not dong[i].strip():
+                i += 1
+                continue
+            j = i
+            while j < len(dong) and dong[j].strip() and j - i < DOAN_TOI_DA:
+                j += 1
+            vb, tf = "\n".join(dong[i:j]), {}
+            for t in MAU_TU.findall(vb.lower()):
+                tf[t] = tf.get(t, 0) + 1
+            for t in tf:
+                df[t] = df.get(t, 0) + 1
+            e = thuc_the(vb)
+            for a in e:
+                for b in e:
+                    if a != b:
+                        do_thi.setdefault(a, {})[b] = do_thi.get(a, {}).get(b, 0) + 1
+            doan.append({"p": str(p), "l": i + 1, "tf": tf, "n": sum(tf.values()), "e": e})
+            i = j
+    cm = {"ky": ky, "doan": doan, "df": df, "do_thi": do_thi}
+    try:
+        CHI_MUC_TIM.parent.mkdir(parents=True, exist_ok=True)
+        CHI_MUC_TIM.write_text(json.dumps(cm, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return cm
+
+
+def ppr(do_thi, hat, gamma=0.6, vong=20):
+    """PageRank cá nhân hoá: mỗi bước quay về tập hạt `hat` với xác suất gamma (Zero-Mem: γ=0.6)."""
+    v = dict.fromkeys(hat, 1 / len(hat))
+    r = dict(v)
+    for _ in range(vong):
+        moi = {k: gamma * x for k, x in v.items()}
+        for a, x in r.items():
+            ke = do_thi.get(a) or {a: 1}  # nút cụt giữ lại khối lượng của nó
+            tong = sum(ke.values())
+            for b, w in ke.items():
+                moi[b] = moi.get(b, 0) + (1 - gamma) * x * w / tong
+        r = moi
+    return r
+
+
 def tim():
     """`harness.py tim <từ khoá> [từ khoá …]` — tra xuyên dự án trong <repo>/docs/knowledge/** và vet/tong-ket/.
 
-    Không phân biệt hoa thường; mọi từ khoá phải có trên cùng một dòng. Tệp mới sửa in trước. ≤30 dòng."""
-    tu = [t.lower() for t in sys.argv[2:]]
-    if not tu:
+    Điểm (đoạn có khớp từ) = BM25 theo đoạn (chuẩn hoá) + 0,3 × PageRank cá nhân hoá từ thực thể khớp từ khoá (tên
+    tệp, lớp lỗi, hàm, đầu lệnh). In ≤10 đoạn `tệp:dòng: trích`, rồi các thực thể liên quan theo đồ thị. Chỉ mục dựng lười ở đây, không ở Stop:
+    tổng kết đổi mỗi Stop nên dựng ở Stop = +2,5 s mỗi lượt cho một lệnh hiếm dùng (đo 05/12)."""
+    tho = [t.lower() for t in sys.argv[2:]]
+    q = MAU_TU.findall(" ".join(tho))
+    if not q:
         print("Dùng: harness.py tim <từ khoá> [từ khoá …]")
         return
-    ds = [p for p in GOC_REPO.glob("*/docs/knowledge/**/*") if p.suffix.lower() in (".md", ".txt", ".json") and p.is_file()]
-    ds = sorted(ds + list(VET_TONG_KET.glob("*.json")), key=lambda p: p.stat().st_mtime, reverse=True)
+    cm = chi_muc_tim()
+    doan, df = cm["doan"], cm["df"]
+    if not doan:
+        print("Không thấy.")
+        return
+    tb = sum(d["n"] for d in doan) / len(doan)
+    idf = {t: math.log(1 + (len(doan) - df.get(t, 0) + 0.5) / (df.get(t, 0) + 0.5)) for t in set(q)}
+    bm = [sum(idf[t] * d["tf"][t] * 2.5 / (d["tf"][t] + 1.5 * (0.25 + 0.75 * d["n"] / tb)) for t in q if t in d["tf"])
+          for d in doan]  # k1 = 1,5; b = 0,75
+    hat = [e for e in cm["do_thi"].keys() | {e for d in doan for e in d["e"]}
+           if any(t == e or (len(t) >= 3 and t in e) for t in tho)]
+    pr = ppr(cm["do_thi"], hat) if hat else {}
+    lk = [max((pr.get(e, 0) for e in d["e"]), default=0) for d in doan]  # max, không tổng: bảng liệt kê tệp không ăn điểm
+    mb, ml = max(bm) or 1, max(lk) or 1
+    # Đồ thị chỉ xếp lại đoạn có khớp từ: đoạn chỉ có điểm đồ thị (bảng mục lục…) lọt top khi đo 05/12.
+    diem = sorted(((b / mb + 0.3 * l / ml, i) for i, (b, l) in enumerate(zip(bm, lk)) if b), reverse=True)[:10]
     kq = []
-    for p in ds:
-        for i, d in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            thap = d.strip().lower()
-            if all(t in thap for t in tu):
-                kq.append(f"{p}:{i}: {d.strip()[max(0, thap.find(tu[0]) - 60):][:160]}")
-    if len(kq) > 30:
-        kq[29:] = [f"… còn {len(kq) - 29} dòng nữa — thêm từ khoá để thu hẹp."]
+    for _, i in diem:
+        d = doan[i]
+        dong = Path(d["p"]).read_text(encoding="utf-8", errors="replace").splitlines()[d["l"] - 1:d["l"] - 1 + DOAN_TOI_DA]
+        k, s = next(((k, s.strip()) for k, s in enumerate(dong) if any(t in s.lower() for t in q)), (0, dong[0].strip() if dong else ""))
+        vt = min((s.lower().find(t) for t in q if t in s.lower()), default=0)
+        kq.append(f"{d['p']}:{d['l'] + k}: {s[max(0, vt - 60):][:160]}")
+    lq = sorted((e for e in pr if e not in hat), key=pr.get, reverse=True)[:6]
+    if lq:
+        kq.append("Thực thể liên quan: " + ", ".join(lq))
     print("\n".join(kq) or "Không thấy.")
 
 
@@ -1575,6 +1857,84 @@ def tu_kiem_bat_buoc():
         o = chay("ket-phien", transcript_path=tin("ĐÃ KIỂM CHỨNG x"))
         assert '"block"' not in o and "bay.md" in o, "tri thức: phải nhắc không chặn"
         assert chay("ket-phien", transcript_path=tin("ĐÃ KIỂM CHỨNG x")) == "", "nhắc tri thức hai lần"
+        # Checklist tính năng (05/12): passes:true chỉ khi `kiem` của mục chạy thành công sau lần sửa mã cuối.
+        assert doc_tinh_nang("") == {} and doc_tinh_nang("{}") is None and doc_tinh_nang("[") is None
+        assert thieu_xac_minh([g(du_an), kt, g(goc_gia / "docs/knowledge/tinh_nang.json")]) == 0, "ghi tinh_nang.json bị đòi kiểm"
+        kiem = "python -m pytest tests/test_tn.py"
+        assert da_chay_kiem([g(du_an), {**kt, "tom_tat": f"cd r && {kiem} -q"}], kiem), "đã chạy `kiem` mà không nhận"
+        assert not da_chay_kiem([{**kt, "tom_tat": kiem}, g(du_an)], kiem), "`kiem` chạy TRƯỚC lần sửa mã mà vẫn nhận"
+        assert not da_chay_kiem([g(du_an), {**kt, "tom_tat": "python -m pytest"}], kiem), "lệnh khác mà nhận là `kiem`"
+        tn = str(goc_gia / "docs" / "knowledge" / "tinh_nang.json")
+        danh_dau = lambda pa, k=kiem: {"tool_name": "Write", "tool_input": {"file_path": tn, "content": json.dumps(
+            [{"tinh_nang": "tim kiem", "passes": pa, **({"kiem": k} if k else {})}])}}
+        chay("sau-cong-cu", **ghi(du_an))
+        assert chay("canh-cong", **danh_dau(False)) == "", "ghi mục passes:false bị chặn"
+        assert "tim kiem" in chay("canh-cong", **danh_dau(True)), "passes:true khi chưa chạy `kiem` mà lọt"
+        assert "thiếu `kiem`" in chay("canh-cong", **danh_dau(True, None)), "passes:true không có `kiem` mà lọt"
+        assert "mảng JSON" in chay("canh-cong", tool_name="Write", tool_input={"file_path": tn, "content": "{}"})
+        chay("sau-cong-cu", **lenh(kiem))
+        assert chay("canh-cong", **danh_dau(True)) == "", "đã chạy `kiem` mà vẫn chặn đánh dấu"
+        assert chay("canh-cong", _env={"HARNESS_TAT": "tinh-nang"}, **danh_dau(True, None)) == "", "không tắt được tinh-nang"
+        (kn / TEP_TINH_NANG).write_text(json.dumps([{"tinh_nang": "a", "passes": True}, {"tinh_nang": "b", "passes": False}]),
+                                        encoding="utf-8")
+        assert any("1/2 pass" in d and "còn: b" in d for d in bo_nho_repo(tam / "r")), "đầu phiên không tóm tắt tinh_nang.json"
+        # Thẩm định độc lập: ≥ NGUONG_THAM_DINH tệp mã -> Stop giữ lượt một lần; đã gọi tham-dinh -> thôi.
+        for i in range(NGUONG_THAM_DINH):
+            chay("sau-cong-cu", **ghi(str(goc_gia / f"td{i}.md")))
+        chay("sau-cong-cu", **lenh("python -m pytest"))
+        o = chay("ket-phien", stop_hook_active=True)
+        assert '"block"' in o and "tham-dinh" in o, "sửa nhiều tệp mà không đòi thẩm định"
+        assert '"block"' not in chay("ket-phien"), "đòi thẩm định hai lần cùng số tệp"
+        chay("sau-cong-cu", tool_name="Agent", tool_input={"subagent_type": "tham-dinh", "description": "review"})
+        chay("sau-cong-cu", **ghi(str(goc_gia / "td9.md")))
+        chay("sau-cong-cu", **lenh("python -m pytest"))
+        assert "tham-dinh" not in chay("ket-phien"), "đã thẩm định mà vẫn đòi"
+        # Cảm biến dự án: <repo>/.claude/cam-bien.json khai lệnh kiểm nhanh theo mẫu glob.
+        rp = tam / "rp"
+        (rp / ".git").mkdir(parents=True)
+        (rp / ".claude").mkdir()
+        (rp / "kiem.py").write_text("import sys\nsys.exit('BAD' in open(sys.argv[1], encoding='utf-8').read())\n", encoding="utf-8")
+        (rp / ".claude" / "cam-bien.json").write_text(json.dumps({"*.py": f'"{sys.executable}" kiem.py {{tep}}'}), encoding="utf-8")
+        (rp / "src").mkdir()
+        (rp / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+        (rp / "src" / "b.txt").write_text("BAD", encoding="utf-8")
+        assert cam_bien_du_an(rp / "src" / "a.py") == (None, None), "tệp sạch mà cảm biến dự án báo lỗi"
+        assert cam_bien_du_an(rp / "src" / "b.txt") == (None, None), "tệp không khớp mẫu mà vẫn chạy"
+        (rp / "src" / "a.py").write_text("x = 'BAD'\n", encoding="utf-8")
+        loi_da, _ = cam_bien_du_an(rp / "src" / "a.py")
+        assert loi_da and "thoát 1" in loi_da, loi_da
+        assert cam_bien_du_an(tam / "nho.txt") == (None, None), "không có cam-bien.json mà vẫn chạy"
+        o = chay("sau-cong-cu", tool_name="Edit", tool_input={"file_path": str(rp / "src" / "a.py")})
+        assert '"block"' in o and "thoát 1" in o, "hook không trả lỗi cảm biến dự án"
+        assert chay("sau-cong-cu", _env={"HARNESS_TAT": "cam-bien-du-an"},
+                    tool_name="Edit", tool_input={"file_path": str(rp / "src" / "a.py")}) == "", "không tắt được cam-bien-du-an"
+        # Pha 2 nhớ theo tệp: lần đầu chạm tệp -> ≤ 2 dòng tri thức cũ (lỗi phiên khác + nhật ký); lần sau im; tắt được.
+        (rp / "docs" / "knowledge" / "nhat_ky").mkdir(parents=True)
+        (rp / "docs" / "knowledge" / "nhat_ky" / "2026-11-30.md").write_text(
+            "# 30/11\n- xuly_nho.py:12 đọc CSV hỏng mã hoá\n- xuly_nho_b.py: tách hàm đọc\n", encoding="utf-8")
+        for t in ("xuly_nho.py", "xuly_nho_b.py", "README.md"):
+            (rp / t).write_text("x = 1\n", encoding="utf-8")
+        loi_cu = "Exit code 1\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xff"
+        (VET_PHIEN / f"{sid}-nho.jsonl").write_text(json.dumps({"t": "2026-11-30T10:00:00", "loai": "goi", "cong_cu": "Bash",
+                                                                "ok": False, "tom_tat": "python xuly_nho.py", "loi": loi_cu}) + "\n"
+                                                    + json.dumps({"t": "2026-11-30T10:01:00", "loai": "goi", "cong_cu": "Bash", "ok": False,
+                                                                  "tom_tat": "git ls-files | wc", "loi": "a.py\nhong_khac.py"}) + "\n", encoding="utf-8")
+        doc_nho = lambda t, **e: chay("sau-cong-cu", _env=e, tool_name="Read", tool_input={"file_path": str(rp / t)})
+        o = doc_nho("xuly_nho.py")
+        assert "UnicodeDecodeError" in o and "nhat_ky/2026-11-30.md" in o and o.count("[nhớ ") == 2, o
+        assert "[nhớ " not in doc_nho("xuly_nho.py"), "nhắc lại tệp đã chạm trong phiên"
+        assert nho_tep(rp / "xuly_nho_b.py", sid) and "[nhớ " not in doc_nho("xuly_nho_b.py", HARNESS_TAT="nho-tep"), \
+            "không tắt được nho-tep"
+        assert nho_tep(rp / "README.md", sid) == [], "tên tệp chung mà vẫn nhắc"
+        assert "Lỗi cũ" not in "".join(nho_tep(rp / "hong_khac.py", sid)), "tên tệp chỉ có trong output lỗi mà vẫn nhắc"
+        cu_bn = BAN_NANG
+        globals()["BAN_NANG"] = tam / "bn.json"
+        try:
+            (tam / "bn.json").write_text(json.dumps({khoa_ban_nang("Bash", "python xuly_nho.py", loi_cu): {
+                "trang_thai": "moi", "cach_sua": "python -X utf8 xuly_nho.py", "theo_phien": {}}}), encoding="utf-8")
+            assert "python -X utf8" in nho_tep(rp / "xuly_nho.py", sid)[0], "có bản năng mà không kèm cách sửa"
+        finally:
+            globals()["BAN_NANG"] = cu_bn
         # canh_bao_co: hàm thuần, tệp thật trong tam
         (tam / "docs" / "knowledge").mkdir(parents=True)
         (tam / "docs" / "knowledge" / "lon.md").write_text("x" * 21_000, encoding="utf-8")
@@ -1592,6 +1952,36 @@ def tu_kiem_bat_buoc():
         assert tk.get("lenh_that_bai") == ["python hong.py"], tk.get("lenh_that_bai")
         assert sid in tk.get("prompt_cuoi", "") and "abc123" not in tk["prompt_cuoi"], tk.get("prompt_cuoi")
         assert f"{sid}.json:" in chay("tim", sid), "`tim` không thấy tổng kết phiên"
+        # Pha 1: `tim` BM25 theo đoạn + thực thể + PPR (kho giả, chạy trong tiến trình).
+        assert {"a_b.py", "valueerror", "doc_vao", "$ git push"} <= set(thuc_the("Lỗi `git push` ở a_b.py: ValueError khi doc_vao(x)"))
+        assert not any(e.startswith("$") for e in thuc_the("chạy `python a.py` xong")), "«python» trần thành thực thể"
+        r = ppr({"a": {"b": 1}, "b": {"a": 1, "c": 1}, "c": {"b": 1}}, ["a"])
+        assert r["a"] > r["b"] > r["c"] > 0 and abs(sum(r.values()) - 1) < 1e-9, r
+        kn = tam / "kho_tim" / "x" / "docs" / "knowledge"
+        kn.mkdir(parents=True)
+        (kn / "a.md").write_text("Chấm bootstrap\ntheo conlleval\n\nchỉ có conlleval\n", encoding="utf-8")
+        (kn / "b.md").write_text(" ".join(["chữ"] * 300) + " bootstrap\n\nloi_x.py gặp ValueError\n\nValueError lại gặp ở hàm khác\n",
+                                 encoding="utf-8")
+        cu_tim = GOC_REPO, VET_TONG_KET, CHI_MUC_TIM, sys.argv
+        globals().update(GOC_REPO=tam / "kho_tim", VET_TONG_KET=tam / "tk", CHI_MUC_TIM=tam / "cm.json")
+        try:
+            import contextlib, io
+            def tim_gia(*tu):
+                sys.argv = ["harness.py", "tim", *tu]
+                with contextlib.redirect_stdout(io.StringIO()) as ra:
+                    tim()
+                return ra.getvalue()
+            o = tim_gia("bootstrap", "conlleval").splitlines()
+            assert o[0].startswith(f"{kn / 'a.md'}:1:"), o  # hai từ khoá khác dòng, cùng đoạn -> đứng đầu
+            ky = doc_json(tam / "cm.json")["ky"]
+            assert "loi_x.py" in tim_gia("loi_x.py") and "Thực thể liên quan: valueerror" in tim_gia("loi_x.py"), \
+                "PPR không đưa ra thực thể đồng xuất hiện"
+            (kn / "c.md").write_text("mới thêm\n", encoding="utf-8")
+            assert f"{kn / 'c.md'}:1:" in tim_gia("mới", "thêm") and doc_json(tam / "cm.json")["ky"] != ky, "nguồn đổi mà không dựng lại"
+            assert tim_gia("khongcotu").strip() == "Không thấy."
+        finally:
+            globals().update(GOC_REPO=cu_tim[0], VET_TONG_KET=cu_tim[1], CHI_MUC_TIM=cu_tim[2])
+            sys.argv = cu_tim[3]
         # Bị sandbox chặn: nhắc riêng, không tính vào ngắt mạch §7.
         sb = dict(hook_event_name="PostToolUseFailure", tool_name="Bash", tool_input={"command": "ls D:/sb"},
                   error="ls: cannot open 'D:/sb': Operation not permitted")
@@ -1747,6 +2137,7 @@ def tu_kiem_bat_buoc():
     finally:
         tep_vet(sid).unlink(missing_ok=True)
         (VET_PHIEN / f"{sid}-cu.jsonl").unlink(missing_ok=True)
+        (VET_PHIEN / f"{sid}-nho.jsonl").unlink(missing_ok=True)
         shutil.rmtree(tam, ignore_errors=True)
         (VET_TONG_KET / f"{sid}.json").unlink(missing_ok=True)
 

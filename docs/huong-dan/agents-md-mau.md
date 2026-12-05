@@ -37,4 +37,5 @@ Checklist rà lại (hai dấu đầu bắt buộc):
 - [ ] Mọi đường dẫn, tên tệp, lệnh chạy trong file **đã kiểm là còn tồn tại**.
 - [ ] Có ít nhất một mục `RESTRICTIONS` nêu hậu quả cụ thể, không chỉ nói «không nên».
 - [ ] `KNOWLEDGE` ghi lỗi thật đã gặp, không phải lời khuyên chung chung.
+- [ ] Lệnh lint / kiểm kiểu nhanh đã khai ở `.claude/cam-bien.json` để hook chạy sau mỗi lần ghi (§12).
 - [ ] Dưới 12 KB (nạp lại mỗi lượt). Dài hơn thì tách phần tra cứu sang `docs/knowledge/`, để lại một dòng trỏ.

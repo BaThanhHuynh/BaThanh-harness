@@ -33,13 +33,21 @@ Ngoài chi phí còn ba rủi ro: agent **quên** việc dở giữa các phiên
 | Tầng | Harness làm gì | Cơ chế |
 | --- | --- | --- |
 | 1. Hướng dẫn | Nạp hợp đồng + bản nhắc rút gọn đầu phiên, bảng «việc X → skill nào»; gợi ý skill/plugin đang tắt khi câu hỏi khớp mạnh | `SessionStart` chèn ngữ cảnh, chỉ khi hợp đồng chưa tự nạp; `UserPromptSubmit` im lặng mặc định, ≤ 2 dòng |
-| 2. Cảm biến | Sau mỗi lần ghi tệp: biên dịch `.py`, parse `.json`/`.ipynb` (bắt cả BOM) | `PostToolUse` trả lỗi thẳng về agent |
+| 2. Cảm biến | Sau mỗi lần ghi tệp: biên dịch `.py`, parse `.json`/`.ipynb` (bắt cả BOM); rồi lệnh kiểm nhanh repo khai ở `.claude/cam-bien.json` (`{"*.py": "ruff check {tep}"}`, ≤ 12 s) | `PostToolUse` trả lỗi thẳng về agent |
 | 3. Vòng lặp | Dây ngắt: 5 lượt gọi giống hệt liền nhau (kể cả thành công), cùng một lệnh hỏng ≥ 2 lần, mốc 60/120/200 lượt gọi, ngữ cảnh 150K, sang tệp thứ 13 | Nhắc mềm; ngữ cảnh vượt 170K → hộp duyệt cho người dùng; trước khi nén ghi trạng thái, sau nén chèn lại |
 | 4. Bộ nhớ | Đầu phiên chèn mục «Tiếp theo» của `trang_thai.md` (nhắc nếu thiếu `tệp:dòng`) + tóm tắt phiên trước; cuối phiên nhắc ghi bàn giao; dây ngắt → quan sát cho `task-observer` | `SessionStart` + `Stop`; lệnh `tim` tra xuyên dự án |
 | 5. Quyền | Lệnh phá huỷ → hỏi; sửa tệp bí mật → chặn; đọc trọn tệp > 200 KB → chặn; nới chuẩn kiểm (sửa cấu hình lint/test/CI, thêm skip/xfail/`.only`, bớt assert, thêm `noqa`/`type: ignore`/`@ts-ignore`/`eslint-disable`, `git commit --no-verify`) → hỏi (cổng `gian-lan`) | `PreToolUse` + `permissions.deny`/`ask` native làm lớp chắn thứ hai |
 | 6. Quan sát | Vết từng lượt gọi, tổng kết token mỗi phiên | `vet/phien/*.jsonl`, `vet/tong-ket/*.json`, lệnh `bao-cao`, `do-ton` |
 
-Thêm một cổng quy trình: `Stop` giữ lượt lại (mỗi đợt một lần) nếu đã sửa tệp mà chưa chạy bước kiểm chứng. Cổng «gọi
+Thêm ba cổng quy trình (05/12, theo «Harness Engineering in 5 pages»):
+
+- `Stop` giữ lượt lại (mỗi đợt một lần) nếu đã sửa tệp mà chưa chạy bước kiểm chứng.
+- `Stop` giữ lượt một lần khi phiên sửa ≥ 5 tệp mã mà chưa gọi `tham-dinh` / `code-review` — tách người làm với
+  người chấm.
+- Checklist `docs/knowledge/tinh_nang.json` (`tinh_nang`, `passes`, `kiem`): `PreToolUse` từ chối đổi `passes` sang
+  `true` khi lệnh `kiem` của mục chưa chạy thành công sau lần sửa mã cuối; đầu phiên chèn «x/y pass; còn: …».
+
+Ba cổng tắt được bằng `HARNESS_TAT=tham-dinh,tinh-nang,cam-bien-du-an`. Cổng «gọi
 skill `superpowers:*` trước lần ghi đầu» đã gỡ ngày 29/11/2026; từ 30/11 hai plugin `superpowers`, `ponytail` tắt hẳn,
 skill dùng thật của chúng chuyển vào tầng lõi (lý do ở `docs/van-hanh.md`).
 
@@ -183,7 +191,11 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 
 ## Giới hạn đã biết
 
-- Cảm biến chỉ kiểm cú pháp; kiểm chứng ngữ nghĩa (test, chạy lại số liệu) vẫn theo `AGENTS.md` của từng dự án.
+- Cảm biến lõi chỉ kiểm cú pháp; lint / kiểm kiểu cần repo tự khai ở `.claude/cam-bien.json` (lệnh chạy bằng shell
+  hệ thống — `cmd.exe` trên Windows — với quyền của người dùng, nên chỉ khai trong repo mình tin). Kiểm chứng ngữ
+  nghĩa (test, chạy lại số liệu) vẫn theo `AGENTS.md` của từng dự án.
+- Cổng `tinh-nang` so `kiem` với 200 ký tự đầu của lệnh đã chạy (chuỗi con); lệnh rất dài thì đặt `kiem` ở đầu.
+  Cổng `tham-dinh` chỉ biết agent đã *gọi* thẩm định, không biết đã sửa theo kết quả chưa.
 - Cổng lệnh phá huỷ tách lệnh bằng `shlex` (bỏ tuỳ chọn toàn cục của git, bỏ qua tham số của `echo`/`grep` trừ khi
   cả lệnh có trình thông dịch như `| sh`, `iex`, phân tích lại chuỗi trong `bash -c`); ngoặc không đóng thì quay về
   regex trên chuỗi thô. Chưa xử lý `env`/`sudo` đứng trước lệnh, `cmd /c"…"` viết dính, `. script` của shell; lồng

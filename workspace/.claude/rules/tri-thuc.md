@@ -23,6 +23,14 @@ Nội dung `AGENTS.md` do người dùng quyết; bắt buộc duy nhất là m�
 **Một nguồn cho mỗi sự thật:** bộ nhớ tự động chỉ chứa con trỏ («dự án X: đọc `AGENTS.md`»); số liệu đã chốt để
 dạng máy đọc (`docs/so_lieu_chot.json`).
 
+**Việc nhiều tính năng:** checklist ở `docs/knowledge/tinh_nang.json`, mỗi mục
+`{"tinh_nang": "...", "passes": false, "kiem": "<lệnh kiểm>"}`. Làm từng mục: sửa → chạy đúng `kiem` → đổi `passes`
+sang `true` → commit (nếu được phép). Hook từ chối đánh dấu `true` khi `kiem` chưa chạy thành công sau lần sửa mã cuối.
+
+**Cảm biến dự án:** `<repo>/.claude/cam-bien.json` = `{"<mẫu glob>": "<lệnh có {tep}>"}`, vd
+`{"*.py": ".venv/Scripts/ruff check {tep}"}` — hook chạy sau mỗi lần ghi tệp khớp (cwd = gốc repo, ≤ 12 s), lỗi trả
+thẳng về agent. Chỉ khai lệnh nhanh (lint, kiểm kiểu một tệp); test đầy đủ để ở bước kiểm cuối.
+
 **Trần cỡ:** `AGENTS.md` dưới **12 KB** (nạp lại ở mọi lượt) · `docs/knowledge/trang_thai.md` dưới **6 KB** (chỉ con
 trỏ và tình trạng; phần cũ chuyển sang `nhat_ky/`) · mỗi tệp tri thức khác dưới **20 KB** và một chủ đề — cần gộp thì
 ghi `<!-- one-topic-justified: lý do -->` trong 15 dòng đầu. Vượt trần: tách phần tra cứu sang tệp riêng trong

@@ -36,7 +36,33 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus",
+  "model": "sonnet",
+  "skillOverrides": {
+    "anthropic-skills:algorithmic-art": "off",
+    "anthropic-skills:brand-guidelines": "off",
+    "anthropic-skills:import-memory": "off",
+    "anthropic-skills:internal-comms": "off",
+    "anthropic-skills:learn": "off",
+    "anthropic-skills:morning": "off",
+    "anthropic-skills:slack-gif-creator": "off",
+    "anthropic-skills:theme-factory": "off",
+    "anthropic-skills:setup-claude": "off",
+    "cowork-plugin-management:cowork-plugin-customizer": "off",
+    "cowork-plugin-management:create-cowork-plugin": "off",
+    "anthropic-skills:pdf": "name-only",
+    "anthropic-skills:docx": "name-only",
+    "anthropic-skills:xlsx": "name-only",
+    "anthropic-skills:pptx": "name-only",
+    "anthropic-skills:skill-creator": "name-only",
+    "anthropic-skills:mcp-builder": "name-only",
+    "anthropic-skills:deep-research": "name-only",
+    "anthropic-skills:docs": "name-only",
+    "anthropic-skills:google-workspace": "name-only",
+    "anthropic-skills:web-artifacts-builder": "name-only",
+    "anthropic-skills:doc-coauthoring": "name-only",
+    "anthropic-skills:consolidate-memory": "name-only",
+    "anthropic-skills:explain-usage": "name-only"
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -149,36 +175,10 @@
     }
   },
   "outputStyle": "Concise",
-  "skillOverrides": {
-    "anthropic-skills:algorithmic-art": "off",
-    "anthropic-skills:brand-guidelines": "off",
-    "anthropic-skills:import-memory": "off",
-    "anthropic-skills:internal-comms": "off",
-    "anthropic-skills:learn": "off",
-    "anthropic-skills:morning": "off",
-    "anthropic-skills:slack-gif-creator": "off",
-    "anthropic-skills:theme-factory": "off",
-    "anthropic-skills:setup-claude": "off",
-    "cowork-plugin-management:cowork-plugin-customizer": "off",
-    "cowork-plugin-management:create-cowork-plugin": "off",
-    "anthropic-skills:pdf": "name-only",
-    "anthropic-skills:docx": "name-only",
-    "anthropic-skills:xlsx": "name-only",
-    "anthropic-skills:pptx": "name-only",
-    "anthropic-skills:skill-creator": "name-only",
-    "anthropic-skills:mcp-builder": "name-only",
-    "anthropic-skills:deep-research": "name-only",
-    "anthropic-skills:docs": "name-only",
-    "anthropic-skills:google-workspace": "name-only",
-    "anthropic-skills:web-artifacts-builder": "name-only",
-    "anthropic-skills:doc-coauthoring": "name-only",
-    "anthropic-skills:consolidate-memory": "name-only",
-    "anthropic-skills:explain-usage": "name-only"
-  },
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "high",
-      "autoCompactWindow": 200000
+      "autoCompactWindow": "auto"
     },
     "claude-fable-5-2": {
       "effortLevel": "xhigh"
