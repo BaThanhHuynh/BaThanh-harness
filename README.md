@@ -4,7 +4,7 @@
 nhớ gì giữa các phiên và tốn bao nhiêu. Repo này là lớp vỏ đó, viết cho Claude Code và dùng hằng ngày trên các dự án
 thật của tác giả.
 
-- **Một tệp Python duy nhất** (`harness.py`, ~2.000 dòng kể cả tự kiểm), chỉ dùng thư viện chuẩn, không phụ thuộc ngoài.
+- **Một tệp Python duy nhất** (`harness.py`, ~2.800 dòng kể cả tự kiểm), chỉ dùng thư viện chuẩn, không phụ thuộc ngoài.
 - **Gắn vào Claude Code qua hook** (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `PreCompact`).
 - **Skill theo nhu cầu:** cài hàng trăm skill mà ngữ cảnh không phình — kho ngoài danh sách tự nạp, tự tìm trên
   GitHub/web khi cần, bật riêng từng dự án.
@@ -12,6 +12,8 @@ thật của tác giả.
 - **Hợp đồng bằng văn bản** (`workspace/CLAUDE.md` lõi ≤ 5 KB + 2 rule nạp theo `paths:` trong `workspace/.claude/rules/` + §16 ở `docs/huong-dan/`) nói agent *phải* làm gì;
   harness **cưỡng chế** những điều văn bản không tự làm được.
 - **Fail-open:** lỗi nội bộ của hook được ghi vào log và thoát mã 0. Harness hỏng không bao giờ làm hỏng phiên làm việc.
+- **Agent khác (đang làm, 06/12):** bộ chuyển đổi cho Antigravity (`agy`) dùng lại nguyên `harness.py` — xem
+  [Antigravity](#antigravity-agy--pha-1).
 
 ## Vấn đề cần giải quyết
 
@@ -32,12 +34,12 @@ Ngoài chi phí còn ba rủi ro: agent **quên** việc dở giữa các phiên
 
 | Tầng | Harness làm gì | Cơ chế |
 | --- | --- | --- |
-| 1. Hướng dẫn | Nạp hợp đồng + bản nhắc rút gọn đầu phiên, bảng «việc X → skill nào»; gợi ý skill/plugin đang tắt khi câu hỏi khớp mạnh | `SessionStart` chèn ngữ cảnh, chỉ khi hợp đồng chưa tự nạp; `UserPromptSubmit` im lặng mặc định, ≤ 2 dòng |
+| 1. Hướng dẫn | Nạp hợp đồng + bản nhắc rút gọn đầu phiên, bảng «việc X → skill nào»; gợi ý skill/plugin đang tắt khi câu hỏi khớp mạnh; yêu cầu tới khi ngữ cảnh ≥ 120K → gợi ý mở phiên mới nếu là việc mới | `SessionStart` chèn ngữ cảnh, chỉ khi hợp đồng chưa tự nạp; `UserPromptSubmit` im lặng mặc định, ≤ 2 dòng |
 | 2. Cảm biến | Sau mỗi lần ghi tệp: biên dịch `.py`, parse `.json`/`.ipynb` (bắt cả BOM); rồi lệnh kiểm nhanh repo khai ở `.claude/cam-bien.json` (`{"*.py": "ruff check {tep}"}`, ≤ 12 s) | `PostToolUse` trả lỗi thẳng về agent |
-| 3. Vòng lặp | Dây ngắt: 5 lượt gọi giống hệt liền nhau (kể cả thành công), cùng một lệnh hỏng ≥ 2 lần, mốc 60/120/200 lượt gọi, ngữ cảnh 150K, sang tệp thứ 13 | Nhắc mềm; ngữ cảnh vượt 170K → hộp duyệt cho người dùng; trước khi nén ghi trạng thái, sau nén chèn lại |
+| 3. Vòng lặp | Dây ngắt: 5 lượt gọi giống hệt liền nhau (kể cả thành công), cùng một lệnh hỏng ≥ 2 lần, mốc 120/200 lượt gọi, ngữ cảnh 150K, sang tệp thứ 13, 10 lượt đọc/tìm liền ở phiên chính (bỏ qua 20 lượt đầu phiên — nạp bối cảnh) → gợi ý giao `quet-ma` | Nhắc mềm; ngữ cảnh vượt 170K → hộp duyệt cho người dùng; trước khi nén ghi trạng thái, sau nén chèn lại |
 | 4. Bộ nhớ | Đầu phiên chèn mục «Tiếp theo» của `trang_thai.md` (nhắc nếu thiếu `tệp:dòng`) + tóm tắt phiên trước; cuối phiên nhắc ghi bàn giao; dây ngắt → quan sát cho `task-observer` | `SessionStart` + `Stop`; lệnh `tim` tra xuyên dự án |
 | 5. Quyền | Lệnh phá huỷ → hỏi; sửa tệp bí mật → chặn; đọc trọn tệp > 200 KB → chặn; nới chuẩn kiểm (sửa cấu hình lint/test/CI, thêm skip/xfail/`.only`, bớt assert, thêm `noqa`/`type: ignore`/`@ts-ignore`/`eslint-disable`, `git commit --no-verify`) → hỏi (cổng `gian-lan`) | `PreToolUse` + `permissions.deny`/`ask` native làm lớp chắn thứ hai |
-| 6. Quan sát | Vết từng lượt gọi, tổng kết token mỗi phiên | `vet/phien/*.jsonl`, `vet/tong-ket/*.json`, lệnh `bao-cao`, `do-ton` |
+| 6. Quan sát | Vết từng lượt gọi, tổng kết token mỗi phiên; đầu phiên dọn vết và scratchpad của Claude Code cũ hơn 30 ngày | `vet/phien/*.jsonl`, `vet/tong-ket/*.json`, lệnh `bao-cao`, `do-ton` |
 
 Thêm ba cổng quy trình (05/12, theo «Harness Engineering in 5 pages»):
 
@@ -96,8 +98,10 @@ nhanh và không bao giờ cũ; tra định nghĩa / tham chiếu dùng plugin L
 - **Hai lớp quyền.** Cổng regex trong hook có thể sót lệnh ngụy trang, nên các quy tắc quan trọng được lặp lại trong
   hệ thống quyền native của Claude Code — lớp này vẫn chắn khi hook lỗi.
 - **Phiên ngắn rẻ hơn phiên dài.** Mỗi lượt gọi gửi lại cả ngữ cảnh, nên autocompact để 200K (không 400K) và mốc 170K
-  đề nghị bàn giao; bàn giao ghi `tệp:dòng` + lệnh kiểm để phiên mới khỏi dò lại. Đo 30/11 ở CredX: phần nạp sẵn của
-  phiên mới 37K → 33,9K token sau khi tắt hai plugin chèn ngữ cảnh.
+  đề nghị bàn giao; bàn giao ghi đè `trang_thai.md` (`tệp:dòng` + lệnh kiểm) để phiên mới khỏi dò lại — mở phiên mới
+  gõ «tiếp» là đủ, hook tự chèn mục «Tiếp theo». Từ 07/12, yêu cầu tới lúc ngữ cảnh ≥ 120K thì gợi ý phiên mới ngay ở
+  ranh giới yêu cầu thay vì đợi dây ngắt giữa chừng; mốc nhắc 60 lượt gọi bị bỏ (bật ở đa số phiên, không đo chi phí).
+  Đo 30/11 ở CredX: phần nạp sẵn của phiên mới 37K → 33,9K token sau khi tắt hai plugin chèn ngữ cảnh.
 - **`CLAUDE.md` ở thư mục dự án là bản chép, không `@import`.** Import ngoài dự án chỉ nạp khi từng dự án đã bấm duyệt
   (thử 30/11 bằng `claude -p`: không nạp). Bản chép lệch bản trong repo → cảnh báo đầu phiên.
 - **Rule theo ngôn ngữ ở cấp user.** Đo 01/12 bằng canary `claude -p`: rule trong `D:\codevstdio\.claude\rules`
@@ -117,7 +121,7 @@ cai-dat.ps1                  cài / nối lại trên máy mới (chạy lại v
 harness.py                   engine: lệnh hook + lệnh chạy tay (hook trong settings.json trỏ thẳng vào tệp này)
 
 workspace/                   → nằm ở D:\codevstdio (thư mục chứa mọi dự án)
-  CLAUDE.md                  hợp đồng lõi ≤ 5 KB, nhãn §1–16, không @import (bản chép)
+  CLAUDE.md                  hợp đồng lõi ≤ 5 KB, nhãn §1–16, không @import (bản chép); §8 khuôn báo cáo gạch đầu dòng
   .claude/rules/             2 rule nạp theo `paths:`: tri-thuc.md (§12), windows-shell.md (§14) — junction từ D:\codevstdio\.claude\rules
 
 claude-home/                 → nằm ở ~/.claude (cấu hình Claude Code của người dùng)
@@ -129,6 +133,10 @@ claude-home/                 → nằm ở ~/.claude (cấu hình Claude Code c�
   plugins/                   danh sách plugin + marketplace đã cài, để cài lại
   dev-mods/                  mod Claude Code tự viết
   mcp-servers.json           máy chủ MCP theo dự án, trích từ ~/.claude.json, đã che env/headers
+
+tac-tu/                      bộ chuyển đổi cho agent khác, dùng lại harness.py
+  agy/                       Antigravity: dung.py (cài vào ~/.gemini), chuyen.py (hook agy → harness), phu-luc.md, test_chuyen.py
+  mau/agy/                   mẫu đầu vào hook thật của agy, dùng cho test
 
 git-hooks/
   harness/pre-commit         hook của chính repo này: chép CLAUDE.md, settings.json, skill, plugin, mod, MCP vào repo rồi quét bí mật
@@ -161,7 +169,8 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 
 `cai-dat.ps1` (chạy lại vô hại; thứ đã có thì bỏ qua) làm: junction `~/.claude/harness`, `~/.claude/agents`, `~/.claude/rules` và
 `D:\codevstdio\.claude\rules`, chép `CLAUDE.md`, bật git hook, nối skill tự viết, tải skill lõi từ GitHub theo commit
-đã ghim (`skill dong-bo --loi`), chép `settings.json` (đổi đường dẫn sang HOME máy mới), rồi tự kiểm. Còn làm tay:
+đã ghim (`skill dong-bo --loi`), chép `settings.json` (đổi đường dẫn sang HOME máy mới), máy có `agy` thì cài luôn
+harness cho Antigravity (`tac-tu/agy/dung.py`), rồi tự kiểm. Còn làm tay:
 
 - `settings.json` đã có sẵn → gộp tay khối `hooks`/`permissions` từ `claude-home/settings.json`.
 - Plugin: chạy trong Claude Code các lệnh `/plugin marketplace add …` và `/plugin install …` mà script in ra.
@@ -170,6 +179,15 @@ powershell -ExecutionPolicy Bypass -File D:\codevstdio\BaThanh-harness\cai-dat.p
 - Mỗi dự án đã clone: `python ~/.claude/harness/harness.py skill dong-bo` (skill trong `.claude/skill-dung.txt`).
 - LSP cho repo Python: `npm install -g pyright` rồi `claude plugin install pyright-lsp@claude-plugins-official`, tắt cấp
   user, bật `--scope project` ở từng repo (danh sách bật nằm trong `<repo>/.claude/settings.json`).
+
+## Antigravity (agy) — pha 1
+
+Thiết kế: `docs/thiet-ke/2026-12-06-harness-da-agent.md` (Codex, Antigravity, DeepSeek); kế hoạch pha 1:
+`docs/thiet-ke/plans/2026-12-06-pha-1-agy.md`. Không sửa `harness.py`: `tac-tu/agy/chuyen.py` nạp nó như module, đổi
+đầu vào / đầu ra hook của agy sang dạng Claude Code. `python tac-tu/agy/dung.py` (chạy lại vô hại) cài vào `~/.gemini`:
+`AGENTS.md` = hợp đồng lõi + `phu-luc.md` (bảng đổi tên công cụ), khoá `harness` trong `config/hooks.json` (gộp, sao lưu
+trước), junction skill, subagent sinh từ `claude-home/agents/`. Test: `python -m unittest tac-tu/agy/test_chuyen.py`
+trên mẫu ở `tac-tu/mau/agy/`.
 
 ## Lệnh chạy tay
 
