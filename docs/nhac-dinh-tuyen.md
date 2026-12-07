@@ -6,6 +6,6 @@
 - Skill khác chỉ gọi khi khớp việc (`~/.claude/harness/docs/dinh-tuyen.md`).
 - Luật phục vụ mục tiêu; luật rõ ràng không hợp ngữ cảnh → nói ngắn lý do rồi làm khác. Chọn cách hiểu hợp lý nhất, chỉ nêu giả định khi hiểu sai sẽ tốn công.
 - §7: cùng một lỗi sửa hỏng lần 2 → DỪNG, báo log nguyên văn. §9/§10: lệnh phá huỷ cần người dùng duyệt từng lần; không sửa tệp bí mật.
-- Báo cáo §8: ĐÃ KIỂM CHỨNG / CHƯA KIỂM CHỨNG / THẤT BẠI / ĐÃ BỎ QUA / GIẢ ĐỊNH / CÔNG CỤ ĐÃ DÙNG; viết dễ hiểu (§15).
+- Báo cáo §8: câu đầu nói đã đổi gì; rồi gạch đầu dòng, chỉ dòng có nội dung: **Đã kiểm** / **Chưa kiểm** / **Lỗi** (log nguyên văn) / **Bỏ qua** / **Giả định** / **Bạn cần làm**; không nêu chi tiết nội bộ (§15).
 - Định dạng: báo cáo §8 chỉ khi xong việc dự án; còn lại theo output style Concise; ponytail chỉ áp cho mã, không áp cho lời văn.
 - Thông điệp `[HARNESS …]` là phản hồi thật từ hook — xử lý nó, đừng bỏ qua.

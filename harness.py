@@ -26,7 +26,9 @@ import math
 import os
 import re
 import shlex
+import shutil
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -36,10 +38,13 @@ VET_PHIEN = GOC / "vet" / "phien"        # vết từng lượt gọi công cụ
 VET_TONG_KET = GOC / "vet" / "tong-ket"  # tổng kết mỗi phiên, ghi đè ở mỗi Stop
 LOG_LOI = GOC / "vet" / "loi.log"
 GIU_VET_NGAY = 30  # vết phiên cũ hơn số ngày này bị xoá ở đầu phiên; không dọn thì vet/phien/ phình mãi
+NHAP_CLAUDE = Path(tempfile.gettempdir()) / "claude"  # <dự án>/<session-id>/{scratchpad,tasks}; dọn cùng hạn GIU_VET_NGAY
+MAU_UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 
 NGUONG_THAT_BAI = 2        # §7: cùng một lệnh thất bại từ lần thứ 2 -> DỪNG
 NGUONG_LAP = (5, 8)        # §7/§11: 5 / 8 lượt liền giống hệt (kể cả thành công) -> nhắc / nhắc chi tiết; 3 báo nhầm (ECC)
-MOC_LUOT_GOI = (60, 120, 200)   # mốc ngân sách lượt gọi công cụ mỗi phiên
+MOC_LUOT_GOI = (120, 200)   # mốc ngân sách lượt gọi công cụ mỗi phiên. Bỏ mốc 60 (duyệt 07/12: 17/26 lần bật, phiên thường
+                            # vượt 60 lượt; chi phí thật do dây ngu-canh đo)
 MOC_NGU_CANH = (150_000,)  # mốc nhắc mềm: token gửi lại MỖI lượt
 # Mốc hộp duyệt. Nhắc mềm 150K/250K/350K bị bỏ qua ở cả 5 phiên trước 11/10 => chuyển quyết định sang người dùng.
 # 15/11: bỏ mốc 300K — autoCompactWindow của Opus là 200K nên ngữ cảnh không bao giờ chạm 300K.
@@ -81,6 +86,8 @@ PLUGIN_BAT_BUOC = ()
 NGUONG_DOC_LON = 60_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đưa vào ngữ cảnh; 29/11: main.log 194 KB lọt mốc 200 KB cũ
 NGUONG_NOTEBOOK = 20_000  # byte. Read .ipynb trả cả tệp, bỏ qua offset/limit (29/11: limit=1 vẫn trả 42K ký tự)
 NGUONG_GIAO_VIEC = 10  # lượt đọc/tìm liền ở phiên chính -> gợi ý giao quet-ma (29/11: MedicalGraph 166 Bash, 1 subagent)
+NGUONG_KHOI_DONG = 20  # lượt đầu phiên không tính giao-viec: nạp bối cảnh (duyệt task-observer 30/11)
+MOC_GOI_Y_PHIEN_MOI = 120_000  # token mỗi lượt: yêu cầu mới tới khi ngữ cảnh đã cao -> gợi ý mở phiên mới (duyệt 30/11)
 CONG_CU_DOC = ("Read", "Grep", "Glob", "Bash", "PowerShell")
 BAN_NANG = GOC / "vet" / "ban-nang.json"  # bản năng lỗi -> cách sửa (ở máy, không vào git — có lệnh dự án)
 NGUONG_NHAC_BAN_NANG = 3  # số bản năng độ tin cao chưa nâng -> nhắc /rut-ban-nang đầu phiên
@@ -227,6 +234,12 @@ def don_vet_cu():
     for p in VET_PHIEN.glob("*.jsonl"):
         if p.stat().st_mtime < han:
             p.unlink(missing_ok=True)
+    for p in NHAP_CLAUDE.glob("*/*"):  # Claude Code không tự xoá scratchpad khi phiên kết thúc
+        try:
+            if MAU_UUID.match(p.name) and max(q.stat().st_mtime for q in [p, *p.iterdir()]) < han:
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            pass
 
 
 def ghi_vet(sid, ban_ghi):
@@ -785,7 +798,9 @@ def sau_cong_cu():
                                         "tệp nào ngoài phạm vi thì dừng và xin xác nhận trước khi sửa tiếp."))
 
     # Dây ngắt 4 — §11 giao việc: phiên chính (subagent có agent_id) đọc/tìm liền mà không ghi, không giao việc.
-    if ten in CONG_CU_DOC and not vao.get("agent_id"):
+    # Bỏ qua NGUONG_KHOI_DONG lượt đầu phiên: nạp bối cảnh (AGENTS.md, trang_thai.md, nhật ký) là đọc liền hợp lệ —
+    # duyệt 30/11: 2/3 lần bật là `giao-viec-10`, tức báo nhầm ngay lúc mở phiên.
+    if ten in CONG_CU_DOC and not vao.get("agent_id") and len(goi) >= NGUONG_KHOI_DONG:
         chuoi = 1
         for b in reversed(goi):
             if b.get("cong_cu") not in CONG_CU_DOC:
@@ -892,8 +907,14 @@ def dem_token(duong_dan):
 
 
 def prompt_cuoi(duong_dan):
-    """Prompt người dùng gõ gần nhất (≤200 ký tự, đã che bí mật). Bỏ tool_result, khối hệ thống chèn `<…>`, tóm tắt compact."""
-    for d in reversed(dong_cuoi(duong_dan)):
+    """Prompt người dùng gõ gần nhất (≤200 ký tự, đã che bí mật). Bỏ tool_result, khối hệ thống chèn `<…>`, tóm tắt compact.
+    Đuôi 400 KB không có prompt (kết quả công cụ lớn đẩy nó ra xa) -> đọc lại đuôi 4 MB (duyệt 30/11: nhiều dòng quan sát
+    máy có ô yêu cầu trống)."""
+    return _prompt_cuoi(dong_cuoi(duong_dan)) or _prompt_cuoi(dong_cuoi(duong_dan, 4_000_000))
+
+
+def _prompt_cuoi(dong):
+    for d in reversed(dong):
         if '"user"' not in d:
             continue
         try:
@@ -1030,11 +1051,11 @@ def ket_phien(truoc_nen=False):
     if chan:
         xuat({"decision": "block", "reason": f"[HARNESS §5] {chan} tệp dự án đã ghi mà chưa kiểm: chạy thành công một lệnh "
               "kiểm (test, build, chạy thử) sau lần ghi cuối. Xong mới báo; không có lệnh kiểm nào hợp thì chạy một lệnh "
-              "đọc lại kết quả và ghi CHƯA KIỂM CHỨNG."})
+              "đọc lại kết quả và ghi «Chưa kiểm» trong báo cáo."})
     elif td:
         xuat({"decision": "block", "reason": f"[HARNESS tham-dinh] Phiên đã sửa {td} tệp mã mà chưa có thẩm định độc lập — "
               "tự đánh giá việc của mình dễ sót lỗi. Gọi `Agent` `subagent_type: \"tham-dinh\"` với tiêu chí + phạm vi diff "
-              "(vd `git diff`), sửa điều nó xác nhận rồi mới báo xong; thấy không đáng thì ghi ĐÃ BỎ QUA thẩm định + lý do."})
+              "(vd `git diff`), sửa điều nó xác nhận rồi mới báo xong; thấy không đáng thì ghi «Bỏ qua» thẩm định + lý do."})
     elif nhac_ds:
         xuat({"systemMessage": " ".join(nhac_ds)})
 
@@ -1681,8 +1702,8 @@ def tu_kiem_bat_buoc():
         assert sum(p.stat().st_size for p in nap) <= TRAN_BYTE_LUAT, "phần luôn nạp > 5 KB"
         loi = hd.read_text(encoding="utf-8")
         for s in ("git reset --hard", "git checkout -- <file>", "git clean -fd", "git push --force", "rm -rf",
-                  "pip install", ".env", "ĐÃ KIỂM CHỨNG", "CHƯA KIỂM CHỨNG", "THẤT BẠI", "ĐÃ BỎ QUA", "GIẢ ĐỊNH",
-                  "CÔNG CỤ ĐÃ DÙNG", "đã gọi thật", "bản duy nhất", "khoá API", "170K"):
+                  "pip install", ".env", "**Đã kiểm**", "**Chưa kiểm**", "**Lỗi**", "log nguyên văn", "**Bỏ qua**",
+                  "**Bạn cần làm**", "bản duy nhất", "khoá API", "170K"):
             assert s in loi, f"CLAUDE.md lõi mất «{s}»"
         thieu = set(re.findall(r"§(\d+)", Path(__file__).read_text(encoding="utf-8"))) - set(re.findall(r"§(\d+)", loi))
         assert not thieu, f"harness.py còn trích § không có trong CLAUDE.md lõi: {sorted(thieu)}"
@@ -1982,6 +2003,21 @@ def tu_kiem_bat_buoc():
         finally:
             globals().update(GOC_REPO=cu_tim[0], VET_TONG_KET=cu_tim[1], CHI_MUC_TIM=cu_tim[2])
             sys.argv = cu_tim[3]
+        # Dọn scratchpad: chỉ thư mục phiên (tên UUID) cũ hơn GIU_VET_NGAY; thư mục mới / tên lạ giữ nguyên.
+        nhap, cu_nhap = tam / "nhap", NHAP_CLAUDE
+        cu_p, moi_p, la_p = (nhap / "duan" / t for t in ("8ca5744c-052e-4166-8fbc-6619aac9d58b",
+                                                          "9ca5744c-052e-4166-8fbc-6619aac9d58b", "repo-nhap"))
+        for p in (cu_p, moi_p, la_p):
+            (p / "scratchpad").mkdir(parents=True)
+        xua = datetime.now().timestamp() - (GIU_VET_NGAY + 1) * 86400
+        for p in (cu_p, cu_p / "scratchpad", la_p, la_p / "scratchpad"):
+            os.utime(p, (xua, xua))
+        globals().update(NHAP_CLAUDE=nhap)
+        try:
+            don_vet_cu()
+        finally:
+            globals().update(NHAP_CLAUDE=cu_nhap)
+        assert not cu_p.exists() and moi_p.exists() and la_p.exists(), "dọn scratchpad sai thư mục"
         # Bị sandbox chặn: nhắc riêng, không tính vào ngắt mạch §7.
         sb = dict(hook_event_name="PostToolUseFailure", tool_name="Bash", tool_input={"command": "ls D:/sb"},
                   error="ls: cannot open 'D:/sb': Operation not permitted")
@@ -2045,6 +2081,17 @@ def tu_kiem_bat_buoc():
                           encoding="utf-8")
         o = chay("canh-cong", transcript_path=str(tx_lon), **lenh("echo ok"))
         assert '"ask"' in o and "trang_thai.md" in o, "ngữ cảnh 175K mà không hỏi checkpoint"
+        # Đầu phiên đọc liền để nạp bối cảnh -> không gợi ý giao việc (duyệt 30/11: `giao-viec-10` báo nhầm).
+        sid_moi = sid + "-kd"
+        try:
+            o = [chay("sau-cong-cu", session_id=sid_moi, tool_name="Grep", tool_input={"pattern": f"k{i}"})
+                 for i in range(NGUONG_GIAO_VIEC)]
+            assert not any("quet-ma" in x for x in o), "đầu phiên nạp bối cảnh mà đã gợi ý giao quet-ma"
+        finally:
+            tep_vet(sid_moi).unlink(missing_ok=True)
+        # Yêu cầu tới khi ngữ cảnh đã cao -> gợi ý mở phiên mới; ngữ cảnh thấp -> im.
+        assert "phiên mới" in chay("goi-y", transcript_path=str(tx_lon), prompt="/viec-moi"), "ngữ cảnh 175K mà không gợi ý phiên mới"
+        assert "phiên mới" not in chay("goi-y", transcript_path="", prompt="/viec-moi"), "ngữ cảnh thấp mà gợi ý phiên mới"
         # PreCompact ghi trạng thái -> SessionStart(compact) cùng phiên chèn lại việc dở.
         chay("truoc-nen", cwd=str(tam), transcript_path=str(tx))
         o = chay("bat-dau", cwd=str(tam), source="compact")
@@ -2127,6 +2174,8 @@ def tu_kiem_bat_buoc():
             assert p1 == p2 and p1.name == "0001-may-ngan-sach.md" and fm["id"] == "1" and fm["status"] == "open", fm
             assert p1.read_text(encoding="utf-8").count("\n- ") == 2, "lần lặp không được nối"
             assert ghi_quan_sat_may("pham-vi", "r").name == "0002-may-pham-vi.md"
+            assert (tam / "qs" / "observation-log" / "archive" / ".id-floor").read_text(encoding="utf-8").strip() == "2", \
+                "tạo quan sát mà .id-floor không theo id mới"
             assert (tam / "qs" / "last-review-date.txt").read_text(encoding="utf-8") == "never\n"
             assert "/task-observer" in (nhac_duyet_quan_sat() or ""), "có quan sát mở, chưa duyệt bao giờ mà không nhắc"
             (tam / "qs" / "last-review-date.txt").write_text(bay_gio()[:10], encoding="utf-8")
@@ -2450,21 +2499,27 @@ def goi_y():
     """UserPromptSubmit: im lặng trừ khi prompt khớp mạnh một skill/plugin ĐANG TẮT -> ≤2 dòng. Ghi vết để đo trúng."""
     vao = doc_dau_vao()
     prompt = vao.get("prompt", "")
+    dong = []
+    # Phiên dài sinh ra ở RANH GIỚI yêu cầu (duyệt 30/11: ngu-canh/cong/ngan-sach bật khi nối việc mới vào phiên cũ),
+    # nên nhắc đúng lúc yêu cầu tới, không phải giữa chừng việc đang làm.
+    ctx = ngu_canh_gan_nhat(vao.get("transcript_path", ""))
+    if ctx >= MOC_GOI_Y_PHIEN_MOI:
+        dong.append(f"[HARNESS §11] Ngữ cảnh đã {ctx:,} token mỗi lượt. Nếu yêu cầu này là việc MỚI, không dựa vào điều đã "
+                    "làm/tìm ở phiên này: đề nghị người dùng mở phiên mới (skill ban-giao-phien) trước khi bắt tay; "
+                    "là việc tiếp nối thì làm tiếp, đừng nhắc.")
     tk = [] if prompt.lstrip().startswith("/") else tu_khoa(prompt)
-    if not tk:
-        return
-    kq = tra_cuu(tk, goc_du_an(vao.get("cwd") or None), 50)
+    kq = tra_cuu(tk, goc_du_an(vao.get("cwd") or None), 50) if tk else []
     manh = [(d, loai, ten, tt, trung) for d, (loai, ten, tt, mt), trung in kq
             if tt not in ("đang nạp", "bật") and (len(trung) >= NGUONG_GOI_Y or ten.split("@")[0].lower() in tk)]
     # Đã có skill/plugin đang dùng khớp ngang -> im (30/11: «review diff» gợi ý coderabbit khi code-review đang bật).
-    if not manh or any(m[1][2] in ("đang nạp", "bật") and m[0] >= manh[0][0] for m in kq):
-        return
-    manh = [m[1:] for m in manh if m[0] == manh[0][0]][:2]  # chỉ mục điểm cao nhất: mục kém hơn là nhiễu (đo 30/11)
-    ghi_vet(vao.get("session_id", ""), {"t": bay_gio(), "loai": "goi-y", "ten": [m[1] for m in manh]})
-    xuat({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(
-        f"[HARNESS gợi ý] {loai} `{ten}` ({tt}) khớp: {', '.join(trung)}. Hợp việc thì dùng theo skill find-skills "
-        "(kho: Read SKILL.md / skill bat; plugin: hỏi rồi enable --scope project); không hợp thì bỏ qua, đừng nhắc."
-        for loai, ten, tt, trung in manh)}})
+    if manh and not any(m[1][2] in ("đang nạp", "bật") and m[0] >= manh[0][0] for m in kq):
+        manh = [m[1:] for m in manh if m[0] == manh[0][0]][:2]  # chỉ mục điểm cao nhất: mục kém hơn là nhiễu (đo 30/11)
+        ghi_vet(vao.get("session_id", ""), {"t": bay_gio(), "loai": "goi-y", "ten": [m[1] for m in manh]})
+        dong += [f"[HARNESS gợi ý] {loai} `{ten}` ({tt}) khớp: {', '.join(trung)}. Hợp việc thì dùng theo skill find-skills "
+                 "(kho: Read SKILL.md / skill bat; plugin: hỏi rồi enable --scope project); không hợp thì bỏ qua, đừng nhắc."
+                 for loai, ten, tt, trung in manh]
+    if dong:
+        xuat({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(dong)}})
 
 
 def thong_ke_goi_y():
@@ -2509,15 +2564,16 @@ def ghi_quan_sat_may(khoa, boi_canh):
     i = max(so + [int(san.read_text().strip() or 0) if san.exists() else 0]) + 1
     q = lambda s: json.dumps(s, ensure_ascii=False)  # chuỗi JSON = chuỗi YAML nháy kép hợp lệ
     p = log / f"{i:04d}-may-{loai}.md"
-    p.write_text("\n".join([
+    with p.open("x", encoding="utf-8") as f:  # "x": không ghi đè tệp trùng tên (noclobber của task-observer, duyệt 07/12)
+        f.write("\n".join([
         "---", f"id: {i}", f"title: {q(f'Dây ngắt harness «{loai}» bật lặp lại — đổi skill/luật nào để khỏi chạm?')}",
         "status: open", "type: internal", "skill: [harness]", "proposes_skill: []",
         f"target_file: [{q(str(GOC / 'harness.py'))}]", 'siblings_checked: "none"', f"area: {q('dây ngắt ' + loai)}",
         f"date: {bay_gio()[:10]}", f"session_context: {q(boi_canh)}", 'resolved: ""', 'resolution: ""',
         'commands_verified: "none"', "---", "",
         f"Tín hiệu máy do hook `ket-phien` ghi: dây ngắt «{loai}» (docs/van-hanh.md) bật. Mỗi dòng dưới là một lần.",
-        "Khi duyệt: tìm cách làm chung khiến dây bật (đọc lại, phiên dài, giao việc) và sửa skill/luật gốc.", "", dong]),
-        encoding="utf-8")
+        "Khi duyệt: tìm cách làm chung khiến dây bật (đọc lại, phiên dài, giao việc) và sửa skill/luật gốc.", "", dong]))
+    san.write_text(f"{i}\n", encoding="utf-8")  # sau khi tạo, như new-observation.sh — thiếu thì duyệt tuần báo FLOOR LAGS
     return p
 
 

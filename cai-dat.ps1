@@ -77,5 +77,9 @@ foreach ($p in $pl.plugins.PSObject.Properties) { Write-Host "  /plugin install 
 
 Write-Host "7. MCP: thêm bằng 'claude mcp add' theo $Repo\claude-home\mcp-servers.json (điền lại giá trị <dien-tay>)"
 
+Write-Host "7b. Antigravity (agy): hợp đồng, hook, skill, subagent vào ~/.gemini"
+if (Get-Command agy -ErrorAction SilentlyContinue) { python "$Repo\tac-tu\agy\dung.py" }
+else { Write-Host "  bỏ qua (máy không có agy)" }
+
 Write-Host "8. Tự kiểm"
 python "$Repo\harness.py" tu-kiem-bat-buoc

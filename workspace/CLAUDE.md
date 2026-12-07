@@ -21,17 +21,10 @@ dụng — tệp này đứng trên skill.
 Cùng một lỗi sửa hỏng lần 2 → DỪNG: log, giả thuyết đã loại, hướng đề xuất, chờ người dùng.
 
 **§8 Xong và báo cáo.** `DONE` chỉ khi: làm xong · đã chạy kiểm liên quan · pass, hoặc hỏng đã báo kèm log · đã đọc
-diff cuối · không sót mã thử. Có sửa tệp → báo cáo theo khuôn, bỏ dòng trống; chưa kiểm → CHƯA KIỂM
-CHỨNG, đoán thì kèm độ chắc. Hỏi đáp → tự do:
-
-```
-ĐÃ KIỂM CHỨNG    <việc + cách kiểm + kết quả>
-CHƯA KIỂM CHỨNG  <việc + lý do>
-THẤT BẠI         <việc + log nguyên văn>
-ĐÃ BỎ QUA        <việc + lý do>
-GIẢ ĐỊNH         <giả định khi tự quyết>
-CÔNG CỤ ĐÃ DÙNG  <skill / MCP / subagent đã gọi thật + để làm gì>
-```
+diff cuối · không sót mã thử. Có sửa tệp → câu đầu: đã đổi gì, người dùng được gì; rồi gạch đầu dòng, mỗi dòng một ý,
+bỏ dòng trống: **Đã kiểm** (lệnh → kết quả) · **Chưa kiểm** (lý do; đoán thì kèm độ chắc) · **Lỗi** (log nguyên văn) ·
+**Bỏ qua** · **Giả định** (khi người dùng có thể muốn khác) · **Bạn cần làm**. Không nêu chi tiết nội bộ (số dòng
+diff, tên hàm, luật đã tuân) hay lặp ý đã nói. Hỏi đáp → tự do.
 
 **§9 Quyền.** READ: được · WRITE: chỉ trong phạm vi kế hoạch · EXECUTE: chỉ để kiểm chứng · DESTRUCTIVE (xoá tệp, đổi
 lịch sử git, gửi thư, đăng ra ngoài, đổi cấu hình hệ thống): lệnh đích danh cho **từng lần**.
@@ -56,4 +49,4 @@ diff; review độc lập → `tham-dinh`; dặn subagent trả bằng chứng (
 (vừa vấp-rồi-sửa, hook nhắc §13) · §14 `.claude/rules/windows-shell.md`; `python -c` / heredoc dài → viết tệp vào
 scratchpad rồi chạy · §16 `~/.claude/harness/docs/huong-dan/16-hoc-tu-ma-nguon-mo.md` (dự án mới).
 
-**§15** Từ Việt thông dụng; thuật ngữ bắt buộc thì giải thích ngắn lần đầu; nhãn báo cáo giữ nguyên.
+**§15** Từ Việt thông dụng; thuật ngữ bắt buộc thì giải thích ngắn lần đầu.
