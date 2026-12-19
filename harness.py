@@ -37,6 +37,7 @@ CLAUDE_DIR = Path.home() / ".claude"  # không suy từ GOC: repo có thể nằ
 VET_PHIEN = GOC / "vet" / "phien"        # vết từng lượt gọi công cụ, một tệp JSONL mỗi phiên
 VET_TONG_KET = GOC / "vet" / "tong-ket"  # tổng kết mỗi phiên, ghi đè ở mỗi Stop
 LOG_LOI = GOC / "vet" / "loi.log"
+DA_BAO_LOI = GOC / "vet" / "loi.log.da-bao"  # số byte của loi.log đã báo đầu phiên
 GIU_VET_NGAY = 30  # vết phiên cũ hơn số ngày này bị xoá ở đầu phiên; không dọn thì vet/phien/ phình mãi
 NHAP_CLAUDE = Path(tempfile.gettempdir()) / "claude"  # <dự án>/<session-id>/{scratchpad,tasks}; dọn cùng hạn GIU_VET_NGAY
 MAU_UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
@@ -84,6 +85,7 @@ CONG_CU_LENH = ("Bash", "PowerShell")
 # (claude-home/skill-loi.txt) — bỏ ~10 KB SessionStart của plugin ở mỗi phiên và sau mỗi lần nén.
 PLUGIN_BAT_BUOC = ()
 NGUONG_DOC_LON = 60_000  # byte. Đo 15/11: Read ~23% kết quả công cụ đưa vào ngữ cảnh; 29/11: main.log 194 KB lọt mốc 200 KB cũ
+LENH_DOC_TEP = {"cat", "type", "get-content", "gc"}  # in trọn tệp qua shell -> cổng doc-lon như Read
 NGUONG_NOTEBOOK = 20_000  # byte. Read .ipynb trả cả tệp, bỏ qua offset/limit (29/11: limit=1 vẫn trả 42K ký tự)
 NGUONG_GIAO_VIEC = 10  # lượt đọc/tìm liền ở phiên chính -> gợi ý giao quet-ma (29/11: MedicalGraph 166 Bash, 1 subagent)
 NGUONG_KHOI_DONG = 20  # lượt đầu phiên không tính giao-viec: nạp bối cảnh (duyệt task-observer 30/11)
@@ -112,6 +114,15 @@ LENH_PHA_HUY = [
     (re.compile(r"\b(rmdir|rd)\s+/s\b", _I), "rmdir /s"),
     (re.compile(r"\bnpm\s+(install|i)\b[^;&|\n]*\s(-g|--global)\b", _I), "npm install -g"),
     (re.compile(r"\b(setx|Set-ExecutionPolicy|reg\s+(add|delete))\b", _I), "đổi cấu hình hệ thống"),
+    # §9/§10 gửi dữ liệu ra ngoài (10/12, ý từ ruflo approval gates). Chỉ chiều tải LÊN; tải về vẫn cho qua.
+    # Cờ curl phân biệt hoa thường: -D (ghi header) không phải -d (gửi dữ liệu).
+    (re.compile(r"\bcurl\b[^;&|\n]*\s(-[a-zA-Z]*[dFT]|--(data[\w-]*|form[\w-]*|upload-file|json))(?![\w-])"),
+     "gửi dữ liệu ra ngoài (curl)"),
+    (re.compile(r"\bwget\b[^;&|\n]*\s--(post-data|post-file|body-data|body-file)\b", _I), "gửi dữ liệu ra ngoài (wget)"),
+    (re.compile(r"\b(Invoke-RestMethod|Invoke-WebRequest|irm|iwr)\b[^;|\n]*\s-(Body|InFile|Form)\b", _I),
+     "gửi dữ liệu ra ngoài (Invoke-*)"),
+    (re.compile(r"\b(scp|rsync)\b[^;&|\n]*\s(\S+@)?[\w.-]{2,}:\S*\s*$", _I), "chép lên máy khác (scp/rsync)"),
+    (re.compile(r"\bgh\s+(gist\s+create|(issue|pr)\s+(create|comment)|release\s+(create|upload))\b", _I), "đăng lên GitHub"),
 ]
 # Hai luật về tệp đích .env dò trên chuỗi thô (không tách lệnh): hỏi thừa còn hơn sót.
 LENH_TEP_ENV = [
@@ -350,7 +361,7 @@ def quyet_dinh(vao, cong, loai, ly_do):
 def canh_cong():
     vao = doc_dau_vao()
     if (not cong_quyen(vao) and not cong_gian_lan(vao) and not cong_tinh_nang(vao) and not cong_cho_ngu(vao)
-            and not cong_doc_lon(vao)):
+            and not cong_doc_lon(vao) and not cong_doc_bash(vao)):
         cong_ngu_canh(vao)
 
 
@@ -588,6 +599,37 @@ def cong_doc_lon(vao):
     return quyet_dinh(vao, "doc-lon", "deny",
                       f"[HARNESS §11] `{p.name}` {p.stat().st_size // 1000} KB — đọc trọn sẽ nằm lại trong ngữ cảnh đến "
                       f"hết phiên. Đọc {cach}.")
+
+
+def tep_doc_bash(lenh, cwd="."):
+    """`cat [-n] tệp` / `Get-Content tệp` ở đoạn cuối chuỗi, không pipe / redirect -> Path tệp; khác -> None.
+    Tham số thứ hai (`-TotalCount 20`, `-Tail 5`) = đọc có giới hạn -> None."""
+    if re.search(r"[|>]", lenh):
+        return None
+    lex = shlex.shlex(re.split(r"&&|;|\n", lenh)[-1], posix=True)
+    lex.whitespace_split, lex.escape = True, ""  # giữ `\` của đường dẫn Windows
+    try:
+        tu = list(lex)
+    except ValueError:
+        return None
+    tep = [x for x in tu[1:] if not x.startswith("-")]
+    if not tu or _ten(tu[0]) not in LENH_DOC_TEP or len(tep) != 1:
+        return None
+    p = Path(os.path.expanduser(re.sub(r"^/([a-zA-Z])/", r"\1:/", tep[0])))  # /d/x của Git Bash -> d:/x
+    return p if p.is_absolute() else Path(cwd) / p
+
+
+def cong_doc_bash(vao):
+    """§11: đọc trọn tệp > NGUONG_DOC_LON qua `cat` / `Get-Content` lách cổng doc-lon của Read (đo 10/12: đọc tệp
+    bằng sed/cat/grep là nhóm lớn nhất trong output Bash > 8K, ~1/4). `sed -n A,Bp` không chặn: tương đương Read có offset/limit."""
+    if vao.get("tool_name") not in CONG_CU_LENH:
+        return False
+    p = tep_doc_bash((vao.get("tool_input") or {}).get("command", ""), vao.get("cwd") or ".")
+    if not p or not p.is_file() or p.stat().st_size <= NGUONG_DOC_LON:
+        return False
+    return quyet_dinh(vao, "doc-lon", "deny",
+                      f"[HARNESS §11] `{p.name}` {p.stat().st_size // 1000} KB — in trọn qua shell bị cắt còn ~15K ký tự "
+                      "mà vẫn nằm lại trong ngữ cảnh. Tìm vị trí bằng `grep -n` rồi Read có offset/limit.")
 
 
 def cong_ngu_canh(vao):
@@ -1030,7 +1072,9 @@ def ket_phien(truoc_nen=False):
     # Dây ngắt mới từ lần Stop trước -> observation cho task-observer (vòng «khôn lên»: duyệt tuần sửa skill gốc).
     tk["quan_sat_luc"] = cu.get("quan_sat_luc", 0)
     if len(tk["day_ngat"]) > tk["quan_sat_luc"] and not sid.startswith("tu-kiem-"):
-        boi_canh = f"{Path(tk['cwd']).name}: {tk['prompt_cuoi'][:80]}"
+        # Phiên agy không có transcript (tac-tu/agy) -> không có prompt; ghi nguồn để lần duyệt biết (duyệt 14/12).
+        nguon = "" if vao.get("transcript_path") else " (agy)"
+        boi_canh = f"{Path(tk['cwd']).name}{nguon}: {tk['prompt_cuoi'][:80]}"
         try:
             for k in tk["day_ngat"][tk["quan_sat_luc"]:]:
                 ghi_quan_sat_may(k, boi_canh)
@@ -1203,7 +1247,7 @@ def bat_dau():
         dong.append(f"- ⚠️ {len(mcp)} máy chủ MCP bật cùng lúc ({', '.join(mcp)}) > {NGUONG_MCP}: mỗi cái thêm hướng dẫn + "
                     "tên công cụ vào mọi lượt. Đề nghị người dùng tắt cái không dùng cho repo này (`/mcp` → disable, "
                     "hoặc `claude mcp remove <tên> -s local`).")
-    for nhac in (nhac_duyet_quan_sat(), nhac_ban_nang()):
+    for nhac in (nhac_duyet_quan_sat(), nhac_ban_nang(), nhac_loi_hook()):
         if nhac:
             dong.append(nhac)
     if not dong:
@@ -1690,10 +1734,16 @@ def tu_kiem_bat_buoc():
                r"Remove-Item -Recurse D:\x\y", '"C:/Program Files/Git/cmd/git.exe" -C r push', "git add .\ngit push",
                "f() { # chu thich\nrm -rf x\n}", "# ghi chu\nrm -rf y", "printf 'git push' | sh",
                "echo 'rm -rf x' | bash", "echo git push | Invoke-Expression", "echo 'git push' > a.sh; bash a.sh",
-               'git push "x']  # ca cuối: ngoặc không đóng -> regex cũ
+               'git push "x',  # ca này: ngoặc không đóng -> regex cũ
+               "curl -s -d @a.json https://x", "curl.exe --data-binary @f https://x", "curl -sF f=@a https://x",
+               "cat a | curl -T - https://x", "curl --json '{}' https://x", "wget --post-file=a https://x",
+               "Invoke-RestMethod -Uri https://x -Method Post -Body $b", "iwr https://x -InFile a.zip",
+               "scp a.txt user@host:/tmp", "rsync -a d/ host:bk/", "gh gist create a.py", "gh pr create -t x"]
         for s in hoi:
             assert phan_tich_lenh(s), f"lọt lệnh phá huỷ: {s!r}"
-        for s in ['echo "rm -rf la lenh nguy hiem"', 'grep -n "git push" README.md', "git -C repo status"]:
+        for s in ['echo "rm -rf la lenh nguy hiem"', 'grep -n "git push" README.md', "git -C repo status",
+                  "curl -fsSL https://x -o a", "curl -D h.txt https://x", "curl --retry-delay 2 https://x",
+                  "scp host:/a .", "scp a C:/x", "Invoke-WebRequest https://x -OutFile a", "gh pr view 3"]:
             assert not phan_tich_lenh(s), f"hỏi thừa: {s!r}"
         # §11: phần luôn nạp (CLAUDE.md + `@` + rule không `paths:`) không được phình lại âm thầm.
         hd = GOC / "workspace" / "CLAUDE.md"
@@ -2027,6 +2077,25 @@ def tu_kiem_bat_buoc():
         doc = lambda **ts: {"tool_name": "Read", "tool_input": {"file_path": str(lon), **ts}}
         assert "§11" in chay("canh-cong", **doc()), "đọc trọn tệp lớn mà không bị chặn"
         assert chay("canh-cong", **doc(limit=50)) == "", "đọc có limit mà vẫn bị chặn"
+        for s in (f'cat "{lon}"', f'cd x && cat -n "{lon}"', f'Get-Content -Path "{lon}" -Raw'):
+            assert "§11" in chay("canh-cong", **lenh(s)), f"in trọn tệp lớn qua shell mà không bị chặn: {s}"
+        for s in (f'cat "{lon}" | head -5', f'Get-Content "{lon}" -TotalCount 20', f'sed -n 1,50p "{lon}"', "type python"):
+            assert chay("canh-cong", **lenh(s)) == "", f"đọc có giới hạn qua shell mà bị chặn: {s}"
+        assert tep_doc_bash("cat /d/a/b.txt") == Path("d:/a/b.txt"), "không đổi đường dẫn Git Bash /d/…"
+        # Báo hook sập: lần đầu chỉ đặt mốc; mục mới -> một dòng; lần sau im.
+        cu_loi = LOG_LOI, DA_BAO_LOI
+        globals().update(LOG_LOI=tam / "loi.log", DA_BAO_LOI=tam / "loi.log.da-bao")
+        try:
+            LOG_LOI.write_text("2026-11-01T00:00:00 bat-dau\nTraceback (most recent call last):\nValueError: cu\n\n", encoding="utf-8")
+            assert nhac_loi_hook() is None, "lần đầu mà báo lỗi cũ"
+            with LOG_LOI.open("a", encoding="utf-8") as f:
+                f.write("2026-12-10T00:00:00 canh-cong\nTraceback (most recent call last):\n  File \"x\", line 1\n"
+                        "NameError: name 'X' is not defined\n\n2026-12-10T00:01:00 ban-nang [Errno 13] khoa\n")
+            n = nhac_loi_hook() or ""
+            assert "2 lần" in n and "canh-cong ×1: NameError" in n and "ban-nang ×1" in n and "ValueError" not in n, n
+            assert nhac_loi_hook() is None, "báo lại lỗi đã báo"
+        finally:
+            globals().update(LOG_LOI=cu_loi[0], DA_BAO_LOI=cu_loi[1])
         vua = tam / "vua.txt"
         vua.write_text("x" * 70_000, encoding="utf-8")
         assert "§11" in chay("canh-cong", tool_name="Read", tool_input={"file_path": str(vua)}), "đọc trọn tệp 70 KB mà lọt"
@@ -2174,6 +2243,8 @@ def tu_kiem_bat_buoc():
             assert p1 == p2 and p1.name == "0001-may-ngan-sach.md" and fm["id"] == "1" and fm["status"] == "open", fm
             assert p1.read_text(encoding="utf-8").count("\n- ") == 2, "lần lặp không được nối"
             assert ghi_quan_sat_may("pham-vi", "r").name == "0002-may-pham-vi.md"
+            assert ghi_quan_sat_may("ban-nang-ab12cd34", "r") is None, "lời nhắc bản năng không được thành quan sát"
+            assert re.search(r"^resolved:$", p1.read_text(encoding="utf-8"), re.M), "resolved phải để trống trần"
             assert (tam / "qs" / "observation-log" / "archive" / ".id-floor").read_text(encoding="utf-8").strip() == "2", \
                 "tạo quan sát mà .id-floor không theo id mới"
             assert (tam / "qs" / "last-review-date.txt").read_text(encoding="utf-8") == "never\n"
@@ -2551,6 +2622,8 @@ def tao_workspace_quan_sat():
 def ghi_quan_sat_may(khoa, boi_canh):
     """Dây ngắt bật -> một observation `open` mỗi loại dây; lặp lại thì nối một dòng (duyệt tuần thấy tần suất).
     ponytail: id = lớn nhất + 1, không khoá — hai phiên Stop cùng lúc hiếm, trùng id thì task-observer tự báo."""
+    if khoa.startswith("ban-nang-"):  # lời nhắc bản năng, đã có kênh /rut-ban-nang; mỗi mã một tệp = nhiễu (duyệt 14/12)
+        return None
     log = tao_workspace_quan_sat()
     loai = re.sub(r"-\d+k?$", "", khoa)
     dong = f"- {bay_gio()[:16]} · {khoa} · {boi_canh}\n"
@@ -2569,7 +2642,7 @@ def ghi_quan_sat_may(khoa, boi_canh):
         "---", f"id: {i}", f"title: {q(f'Dây ngắt harness «{loai}» bật lặp lại — đổi skill/luật nào để khỏi chạm?')}",
         "status: open", "type: internal", "skill: [harness]", "proposes_skill: []",
         f"target_file: [{q(str(GOC / 'harness.py'))}]", 'siblings_checked: "none"', f"area: {q('dây ngắt ' + loai)}",
-        f"date: {bay_gio()[:10]}", f"session_context: {q(boi_canh)}", 'resolved: ""', 'resolution: ""',
+        f"date: {bay_gio()[:10]}", f"session_context: {q(boi_canh)}", "resolved:", "resolution:",  # trống, không nháy: ngày điền sau phải trần (duyệt 14/12)
         'commands_verified: "none"', "---", "",
         f"Tín hiệu máy do hook `ket-phien` ghi: dây ngắt «{loai}» (docs/van-hanh.md) bật. Mỗi dòng dưới là một lần.",
         "Khi duyệt: tìm cách làm chung khiến dây bật (đọc lại, phiên dài, giao việc) và sửa skill/luật gốc.", "", dong]))
@@ -2681,6 +2754,34 @@ def nhac_ban_nang():
         return None
     return (f"- {len(cho)} bản năng độ tin cao (lỗi lặp ≥3 phiên, đã có cách sửa) chưa nâng thành rule/test. Cuối câu "
             "trả lời đầu tiên, nhắc người dùng một dòng: gõ `/rut-ban-nang`.")
+
+
+def nhac_loi_hook():
+    """loi.log có mục mới từ lần báo trước -> một dòng ⚠️, báo một lần. Hook sập bị nuốt nên không ai thấy: 01/12 một
+    NameError làm câm cổng gian-lan. Lần đầu (chưa có mốc) chỉ đặt mốc, không báo lỗi cũ."""
+    try:
+        du = LOG_LOI.read_bytes() if LOG_LOI.is_file() else b""
+        cu = int(DA_BAO_LOI.read_text(encoding="utf-8")) if DA_BAO_LOI.is_file() else None
+        if cu != len(du):
+            DA_BAO_LOI.parent.mkdir(parents=True, exist_ok=True)
+            DA_BAO_LOI.write_text(str(len(du)), encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    if cu is None or cu >= len(du):  # chưa có mốc / không có gì mới / log bị xoá
+        return None
+    dem = {}
+    for muc in re.split(r"^(?=\d{4}-\d\d-\d\dT)", du[cu:].decode("utf-8", "replace"), flags=re.M):
+        dong = [d for d in muc.splitlines() if d.strip()]
+        if not dong:
+            continue
+        ten = (dong[0].split() + ["?", "?"])[1]
+        cuoi = next((d for d in reversed(dong) if not d.startswith((" ", "Traceback"))), dong[0])
+        dem.setdefault(ten, [0, cuoi.strip()[:120]])[0] += 1
+    if not dem:
+        return None
+    ds = "; ".join(f"{t} ×{n}: {loi}" for t, (n, loi) in dem.items())
+    return (f"- ⚠️ Hook harness sập {sum(n for n, _ in dem.values())} lần từ lần báo trước (lỗi bị nuốt, cổng đó đã câm): "
+            f"{ds}. Chi tiết: {LOG_LOI}. Báo người dùng trong câu trả lời đầu tiên.")
 
 
 def ban_nang():

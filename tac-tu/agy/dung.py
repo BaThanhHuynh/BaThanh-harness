@@ -55,7 +55,8 @@ def dung(home=Path.home()):
     p = g / "AGENTS.md"
     moi = DAU + "\n" + (REPO / "workspace/CLAUDE.md").read_text(encoding="utf-8").strip() + "\n\n" + \
         (REPO / "tac-tu/agy/phu-luc.md").read_text(encoding="utf-8")
-    if p.exists() and not p.read_text(encoding="utf-8-sig", errors="replace").startswith(DAU):
+    # "<!-- harness:" = DAU hoặc bản luật handoff do nút /harness (harness-bat-tat) ghi khi tắt
+    if p.exists() and not p.read_text(encoding="utf-8-sig", errors="replace").startswith("<!-- harness:"):
         raise Dung(f"{p} có sẵn và không do harness sinh — gộp tay rồi chạy lại")
     if not p.exists() or p.read_text(encoding="utf-8") != moi:
         p.write_text(moi, encoding="utf-8")

@@ -22,17 +22,55 @@
       "Read(**/*.pem)",
       "Read(**/*.key)",
       "Bash(git push --force *)",
-      "Bash(git push -f *)"
+      "Bash(git push -f *)",
+      "Write(**/.env)",
+      "Write(**/.env.*)",
+      "Read(**/credentials.json)",
+      "Edit(**/credentials.json)",
+      "Bash(cat *.env)",
+      "Bash(* > *.env)",
+      "Bash(* >> *.env)"
     ],
     "ask": [
-      "Bash(git push *)",
-      "Bash(git reset --hard *)",
+      "Bash(git push*)",
+      "Bash(git reset --hard*)",
+      "Bash(git checkout * -- *)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
       "Bash(git clean *)",
-      "Bash(git rebase *)",
+      "Bash(git rebase*)",
+      "Bash(git commit *--amend*)",
       "Bash(git branch -D *)",
-      "Bash(rm -r *)",
-      "Bash(rm -rf *)",
-      "Bash(rm -fr *)"
+      "Bash(rm -r*)",
+      "Bash(rm -fr*)",
+      "Bash(rm -f -r*)",
+      "Bash(rmdir /s*)",
+      "Bash(npm install -g *)",
+      "Bash(npm i -g *)",
+      "Bash(setx *)",
+      "Bash(reg add *)",
+      "Bash(reg delete *)",
+      "Bash(curl * -d *)",
+      "Bash(curl * --data*)",
+      "Bash(curl * -F *)",
+      "Bash(curl * --form*)",
+      "Bash(curl * -T *)",
+      "Bash(curl * --upload-file*)",
+      "Bash(curl * --json*)",
+      "Bash(wget * --post-*)",
+      "Bash(scp *)",
+      "Bash(rsync *)",
+      "Bash(gh pr create*)",
+      "Bash(gh pr comment*)",
+      "Bash(gh issue create*)",
+      "Bash(gh issue comment*)",
+      "Bash(gh gist create*)",
+      "Bash(gh release create*)",
+      "Bash(gh release upload*)",
+      "PowerShell(Remove-Item * -Recurse*)",
+      "PowerShell(Invoke-RestMethod * -Body*)",
+      "PowerShell(Invoke-WebRequest * -Body*)",
+      "PowerShell(Set-ExecutionPolicy*)"
     ],
     "defaultMode": "auto"
   },
@@ -61,90 +99,14 @@
     "anthropic-skills:web-artifacts-builder": "name-only",
     "anthropic-skills:doc-coauthoring": "name-only",
     "anthropic-skills:consolidate-memory": "name-only",
-    "anthropic-skills:explain-usage": "name-only"
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python C:/Users/dell/.claude/harness/harness.py bat-dau",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python C:/Users/dell/.claude/harness/harness.py goi-y",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash|PowerShell|Read|Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python C:/Users/dell/.claude/harness/harness.py canh-cong",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python C:/Users/dell/.claude/harness/harness.py sau-cong-cu",
-            "timeout": 15
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python C:/Users/dell/.claude/harness/harness.py sau-cong-cu",
-            "timeout": 15
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python C:/Users/dell/.claude/harness/harness.py ket-phien",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PreCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python C:/Users/dell/.claude/harness/harness.py truoc-nen",
-            "timeout": 30
-          }
-        ]
-      }
-    ]
+    "anthropic-skills:explain-usage": "name-only",
+    "ponytail": "name-only",
+    "find-skills": "name-only",
+    "executing-plans": "off",
+    "finishing-a-development-branch": "off",
+    "receiving-code-review": "off",
+    "requesting-code-review": "off",
+    "subagent-driven-development": "off"
   },
   "enabledPlugins": {
     "superpowers@claude-plugins-official": false,
@@ -152,7 +114,9 @@
     "ponytail@ponytail": false,
     "claude-mem@thedotmack": false,
     "mattpocock-skills@claude-plugins-official": false,
-    "pyright-lsp@claude-plugins-official": false
+    "pyright-lsp@claude-plugins-official": false,
+    "cowork-plugin-management@inline": false,
+    "cowork-plugin-management@synced": false
   },
   "extraKnownMarketplaces": {
     "ponytail": {
@@ -178,7 +142,7 @@
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "high",
-      "autoCompactWindow": "auto"
+      "autoCompactWindow": 400000
     },
     "claude-fable-5-2": {
       "effortLevel": "xhigh"

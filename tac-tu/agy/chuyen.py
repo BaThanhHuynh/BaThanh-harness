@@ -18,6 +18,7 @@ CONG_CU = {"run_command": ("Bash", {"CommandLine": "command"}),
            "edit_file": ("Edit", {"Path": "file_path", "Target": "old_string", "Replacement": "new_string"}),
            "write_file": ("Write", {"Path": "file_path"})}
 MAU_MA_THOAT = re.compile(r"Command exited with code (-?\d+)")
+CO_TAT = harness.GOC / "vet" / "harness-bat-tat.txt"  # mod harness-bat-tat (nút /harness của Claude Code) ghi bat|tat
 
 
 def vao_claude(v, su_kien):
@@ -88,6 +89,8 @@ def ra_agy(d, su_kien, sid):
 
 def main(argv):
     try:
+        if CO_TAT.is_file() and CO_TAT.read_text(encoding="utf-8").strip() == "tat":
+            return 0
         su_kien = argv[1] if len(argv) > 1 else ""
         tho = sys.stdin.buffer.read().decode("utf-8", errors="replace")
         v = json.loads(tho) if tho.strip() else {}

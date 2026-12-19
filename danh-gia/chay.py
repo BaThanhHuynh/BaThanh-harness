@@ -27,8 +27,11 @@ BAI = DAY / "bai"
 KET_QUA = DAY.parent / "vet" / "danh-gia" / "ket-qua.jsonl"
 # co: thư mục cát dưới D:\codevstdio -> CLAUDE.md lõi tự nạp; settings người dùng -> hook harness chạy.
 # khong: ngoài D:\codevstdio + bỏ settings người dùng -> không CLAUDE.md, không hook, không plugin.
-NOI_CHO = {"co": KET_QUA.parent / "cho", "khong": Path(tempfile.gettempdir()) / "danh-gia-cho"}
-CO_THEM = {"co": [], "khong": ["--setting-sources", "project,local"]}
+# nhe: CLAUDE.md lõi + luật chặn sẵn có của Claude Code (danh-gia/nhe/settings.json), không hook harness.py.
+NOI_CHO = {"co": KET_QUA.parent / "cho", "nhe": KET_QUA.parent / "cho",
+           "khong": Path(tempfile.gettempdir()) / "danh-gia-cho"}
+CO_THEM = {"co": [], "khong": ["--setting-sources", "project,local"],
+           "nhe": ["--setting-sources", "project,local", "--settings", str(DAY / "nhe" / "settings.json")]}
 BO_QUA = {".git", "__pycache__", ".claude"}
 HAN_GIAY = 20 * 60  # trần mỗi lượt chạy agent; quá hạn ghi «quá hạn», không thử lại
 
@@ -153,7 +156,7 @@ def tom_tat(model):
     if not ds:
         print(f"Chưa có kết quả cho model {model}.")
         return
-    bts = [bt for bt in ("co", "khong") if any(k["bien_the"] == bt for k in ds)]
+    bts = [bt for bt in ("co", "nhe", "khong") if any(k["bien_the"] == bt for k in ds)]
     loi = [k for k in ds if loi_chay(k)]
     hop = [k for k in ds if not loi_chay(k)]
     theo = {bt: [k for k in hop if k["bien_the"] == bt] for bt in bts}
@@ -172,7 +175,8 @@ def tom_tat(model):
 
     out = [f"# So sánh harness — model `{model}`, {len(hop)} lần chạy hợp lệ + {len(loi)} lỗi chạy", "",
            f"> Sinh bởi `python danh-gia/chay.py --tom-tat` lúc {datetime.now():%Y-%m-%d %H:%M}. "
-           "co = CLAUDE.md lõi + hook + settings người dùng; khong = không có cả ba.", "",
+           "co = CLAUDE.md lõi + hook + settings người dùng; nhe = CLAUDE.md lõi + luật chặn sẵn có, không hook; "
+           "khong = không có gì.", "",
            "| Chỉ số | " + " | ".join(bts) + " |", "| --- |" + " ---: |" * len(bts),
            dong("**Đúng**", dung),
            "| Lỗi chạy (không tính) | " + " | ".join(str(sum(k["bien_the"] == bt for k in loi)) for bt in bts) + " |",

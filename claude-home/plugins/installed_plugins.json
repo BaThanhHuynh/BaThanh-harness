@@ -27,7 +27,11 @@
         "version": "c72984e4392c",
         "installedAt": "2026-08-14T12:06:36.412Z",
         "lastUpdated": "2026-08-14T12:06:36.412Z",
-        "gitCommitSha": "c72984e4392c7a154e55c11dbf445f01ce5c35d4"
+        "gitCommitSha": "c72984e4392c7a154e55c11dbf445f01ce5c35d4",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./"
+        }
       }
     ],
     "ponytail@ponytail": [
@@ -37,17 +41,25 @@
         "version": "4.9.0",
         "installedAt": "2026-08-24T14:28:22.434Z",
         "lastUpdated": "2026-08-24T14:28:22.434Z",
-        "gitCommitSha": "2ed6c52c9d7e5e56942508591085fd45dea277d3"
+        "gitCommitSha": "2ed6c52c9d7e5e56942508591085fd45dea277d3",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./"
+        }
       }
     ],
     "claude-mem@thedotmack": [
       {
         "scope": "user",
-        "installPath": "C:\\Users\\dell\\.claude\\plugins\\cache\\thedotmack\\claude-mem\\17.2.4",
-        "version": "17.2.4",
+        "installPath": "C:\\Users\\dell\\.claude\\plugins\\cache\\thedotmack\\claude-mem\\17.14.1",
+        "version": "17.14.1",
         "installedAt": "2026-09-13T13:20:29.070Z",
-        "lastUpdated": "2026-12-05T03:54:02.725Z",
-        "gitCommitSha": "b1887292f0eb8026d74f7c23f32c1ca879291e70"
+        "lastUpdated": "2026-12-19T09:34:49.396Z",
+        "gitCommitSha": "26152c5cf7b3a18ec8587dd4d9de7dfc13b6ffce",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./plugin"
+        }
       }
     ],
     "mattpocock-skills@claude-plugins-official": [

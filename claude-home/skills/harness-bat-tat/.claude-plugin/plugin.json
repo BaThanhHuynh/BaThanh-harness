@@ -1,0 +1,6 @@
+{
+  "name": "harness-bat-tat",
+  "version": "0.1.0",
+  "description": "Nút bật/tắt harness ở thanh chân khung nhập: tắt thì bỏ qua hook harness.py và hợp đồng CLAUDE.md của harness.",
+  "types": "./types/index.d.ts"
+}

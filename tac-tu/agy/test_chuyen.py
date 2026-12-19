@@ -106,6 +106,18 @@ class DiemVaoTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertEqual(json.loads(r.stdout.decode("utf-8"))["decision"], "deny")
 
+    def test_nut_tat(self):  # nút /harness của Claude Code ghi «tat» -> hook agy không gọi harness
+        cu_co, cu_main, goi = chuyen.CO_TAT, chuyen.harness.main, []
+        with tempfile.TemporaryDirectory() as tam:
+            chuyen.CO_TAT = Path(tam) / "co.txt"
+            chuyen.harness.main = lambda: goi.append(1)
+            try:
+                chuyen.CO_TAT.write_text("tat", encoding="utf-8")
+                self.assertEqual(chuyen.main(["chuyen.py", "PreToolUse"]), 0)
+            finally:
+                chuyen.CO_TAT, chuyen.harness.main = cu_co, cu_main
+        self.assertEqual(goi, [])
+
     def test_stdin_hong(self):
         with tempfile.TemporaryDirectory() as tam:
             r = chay("{", "PreToolUse", tam)
@@ -128,6 +140,8 @@ class DungTest(unittest.TestCase):
             self.assertTrue((g / "config/skills/ghi-bai-hoc/SKILL.md").is_file())
             self.assertEqual(dung.dung(h), [])  # lần 2 không đổi gì
             self.assertFalse(list(g.rglob("*.bak-*")))
+            (g / "AGENTS.md").write_text("<!-- harness: TẮT — nút /harness -->\nluật handoff", encoding="utf-8")
+            self.assertEqual(dung.dung(h), [f"ghi {g / 'AGENTS.md'}"])  # bản nút /harness ghi khi tắt: được ghi đè
             for s in (g / "config/skills").iterdir():
                 s.rmdir()  # gỡ junction trước khi TemporaryDirectory xoá cây (không đụng nguồn)
 
